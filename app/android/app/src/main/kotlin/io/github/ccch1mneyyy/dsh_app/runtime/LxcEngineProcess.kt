@@ -4,6 +4,7 @@ import android.content.Context
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.Socket
+import kotlin.concurrent.thread
 
 /**
  * The engine as a Droidspaces container process: `droidspaces -n <name> run -- <cmd>`
@@ -40,7 +41,7 @@ class LxcEngineProcess(
         pump(process!!.errorStream, "stderr")
         thread(name = "dsh-lxc-watch", isDaemon = true) {
             val code = process!!.waitFor()
-            if (!stopping) onExit(code, expected = false)
+            if (!stopping) onExit(code, false)
         }
     }
 

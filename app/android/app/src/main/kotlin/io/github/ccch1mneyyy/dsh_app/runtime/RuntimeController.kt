@@ -204,8 +204,8 @@ class RuntimeController private constructor(private val app: Context) : DshProce
             "tawcEngineActive" to (process?.executionMode == "tawcroot"),
             "tawcRecoveryAvailable" to (failure?.prootCompatibilityFailure == true && !currentModeSafe() &&
                 tawc.saved != true && tawc.available),
-            "lxcEngineEnabled" to lxc.enabled,
-            "lxcEngineAvailable" to lxc.available,
+            "lxcEngineEnabled" to lxc().enabled,
+            "lxcEngineAvailable" to lxc().available,
             "lxcEngineActive" to (lxcProcess != null),
             "lxcContainerName" to lxcName(),
             "currentExecutionMode" to process?.executionMode,
@@ -883,7 +883,9 @@ class RuntimeController private constructor(private val app: Context) : DshProce
                 .replace("{PORT}", port.toString())
         }
         check(argv.isNotEmpty()) { "runtime manifest has no launch.argv" }
-        PhoneGuest.prepareLaunch(installer.rootfs, safe = false) { log(it, "system") }
+        // The container's /opt/dsh carries its own dsh-web.patch.yml for phone control when
+        // provisioned in Droidspaces; the app's PRoot rootfs overlays are not shared with it.
+        log("[dsh-app] lxc engine: phone control uses the container's own patch files", "system")
         baseUrl = null
         token = null
         error = null
@@ -1546,6 +1548,8 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         private const val K_TAWC_ENGINE = "tawcEngine"
         /** Runtime version tawcroot failed to start DSH with. */
         private const val K_TAWC_FAILED = "tawcEngineFailedRuntime"
+        private const val K_LXC_ENGINE = "lxcEngine"
+        private const val K_LXC_NAME = "lxcContainerName"
         private const val MAIN_FAILURE_LOG = "failure-normal.log"
         private const val LATEST_FAILURE_LOG = "failure-latest.log"
 
