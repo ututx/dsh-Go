@@ -54,6 +54,19 @@ class _DirectEngineSettingsState extends ConsumerState<DirectEngineSettings> {
         : status.inSafeMode
         ? l10n.phoneDirectSafeHint
         : l10n.phoneTawcHint;
+    // LXC: the Droidspaces backend must exist; the engine then runs in the container.
+    final lxcAvailable = status.lxcEngineAvailable;
+    final lxcEnabled =
+        runtime.loaded && stopped && !_saving && (lxcAvailable || status.lxcEngineEnabled);
+    final lxcHint = !lxcAvailable
+        ? l10n.phoneLxcNeedsDroidspaces
+        : !stopped
+        ? l10n.phoneDirectStopFirst
+        : status.inSafeMode
+        ? l10n.phoneDirectSafeHint
+        : status.lxcEngineEnabled
+        ? l10n.phoneLxcRunning
+        : l10n.phoneLxcHint;
     final hint = !status.directEngineAvailable
         ? l10n.phoneDirectNeedsRuntime
         : directFailed && !status.directEngineEnabled
@@ -93,8 +106,25 @@ class _DirectEngineSettingsState extends ConsumerState<DirectEngineSettings> {
           value: status.tawcEngineEnabled,
           onChanged: tawcEnabled ? _changeTawc : null,
         ),
+        SettingsSwitchTile(
+          title: l10n.phoneLxcEngine,
+          subtitle: lxcHint,
+          value: status.lxcEngineEnabled,
+          onChanged: lxcEnabled ? _changeLxc : null,
+        ),
       ],
     );
+  }
+
+  Future<void> _changeLxc(bool value) async {
+    setState(() => _saving = true);
+    try {
+      await ref.read(runtimeBridgeProvider).setLxcEngine(value);
+    } catch (_) {
+      if (mounted) showBriefNotice(context, context.l10n.phoneDirectChangeFailed);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   Future<void> _changeTawc(bool value) async {

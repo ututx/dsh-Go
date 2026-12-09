@@ -202,6 +202,10 @@ class RuntimeStatus {
     this.tawcEngineEnabled = false,
     this.tawcEngineAvailable = false,
     this.tawcEngineActive = false,
+    this.lxcEngineEnabled = false,
+    this.lxcEngineAvailable = false,
+    this.lxcEngineActive = false,
+    this.lxcContainerName,
     this.tawcRecoveryAvailable = false,
     this.currentExecutionMode,
     this.launchSelectedMode,
@@ -286,6 +290,13 @@ class RuntimeStatus {
   final bool tawcEngineAvailable;
   final bool tawcEngineActive;
 
+  /// The LXC launch: the engine runs in a Droidspaces container. Needs the Droidspaces
+  /// backend installed and root; the container is managed in the Droidspaces app.
+  final bool lxcEngineEnabled;
+  final bool lxcEngineAvailable;
+  final bool lxcEngineActive;
+  final String? lxcContainerName;
+
   /// Android can offer the opt-in launcher for the most recent PRoot failure.
   final bool tawcRecoveryAvailable;
 
@@ -328,6 +339,10 @@ class RuntimeStatus {
     'tawcEngineEnabled': tawcEngineEnabled,
     'tawcEngineAvailable': tawcEngineAvailable,
     'tawcEngineActive': tawcEngineActive,
+    'lxcEngineEnabled': lxcEngineEnabled,
+    'lxcEngineAvailable': lxcEngineAvailable,
+    'lxcEngineActive': lxcEngineActive,
+    'lxcContainerName': lxcContainerName,
     'currentExecutionMode': currentExecutionMode,
     'launchSelectedMode': launchSelectedMode,
     'launchSpawned': launchSpawned,
@@ -386,6 +401,10 @@ class RuntimeStatus {
     tawcEngineEnabled: map['tawcEngineEnabled'] == true,
     tawcEngineAvailable: map['tawcEngineAvailable'] == true,
     tawcEngineActive: map['tawcEngineActive'] == true,
+    lxcEngineEnabled: map['lxcEngineEnabled'] == true,
+    lxcEngineAvailable: map['lxcEngineAvailable'] == true,
+    lxcEngineActive: map['lxcEngineActive'] == true,
+    lxcContainerName: map['lxcContainerName'] as String?,
     tawcRecoveryAvailable: map['tawcRecoveryAvailable'] == true,
     currentExecutionMode: map['currentExecutionMode'] as String?,
     launchSelectedMode: map['launchSelectedMode'] as String?,
@@ -735,6 +754,7 @@ class RuntimeBridge {
   /// Takes effect on the next start; native code rejects changes while active.
   Future<void> setDirectEngine(bool enabled) => _methods.invokeMethod<void>('setDirectEngine', {'enabled': enabled});
   Future<void> setTawcEngine(bool enabled) => _methods.invokeMethod<void>('setTawcEngine', {'enabled': enabled});
+  Future<void> setLxcEngine(bool enabled) => _methods.invokeMethod<void>('setLxcEngine', {'enabled': enabled});
 
   /// Output around the last failure, tokens masked.
   Future<List<String>> failureLog() async => (await _methods.invokeListMethod<String>('failureLog')) ?? const [];
