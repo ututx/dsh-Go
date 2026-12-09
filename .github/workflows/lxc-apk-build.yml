@@ -42,7 +42,7 @@ jobs:
       # produces runtime/out/<abi>/assets/runtime/* which build.gradle.kts
       # merges into the matching flavor. Only arm64-v8a is needed here.
       - name: Restore runtime build cache
-        uses: actions/cache@668a4222ef9e535c1eaeeba9638276a54c211a50f # v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
             runtime/.cache
