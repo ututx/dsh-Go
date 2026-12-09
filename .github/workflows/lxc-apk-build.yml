@@ -17,6 +17,7 @@ concurrency:
 env:
   FLUTTER_VERSION: 3.47.7
   TZ: Asia/Shanghai
+  ANDROID_SDK: /usr/local/lib/android/sdk
 
 jobs:
   apk:
@@ -35,12 +36,17 @@ jobs:
 
       - name: Build the debug APK
         run: |
-          (cd app && flutter build apk --debug --verbose 2>&1 | tee /tmp/apk-build.log)
-          test -f app/build/app/outputs/flutter-apk/app-debug.apk
+          (cd app && flutter pub get)
+          if [ ! -x /opt/gradle-9.3.1/bin/gradle ]; then
+            curl -fsSL -o /tmp/gradle.zip https://mirrors.cloud.tencent.com/gradle/gradle-9.3.1-bin.zip
+            mkdir -p /opt/gradle-9.3.1 && unzip -q -o /tmp/gradle.zip -d /tmp/gradle-extract && mv /tmp/gradle-extract/* /opt/gradle-9.3.1/
+          fi
+          (cd app/android && printf 'flutter.sdk=%s\nandroid.sdk.dir=%s\n' "$(dirname "$(dirname "$(which flutter)")")" "$ANDROID_SDK" > local.properties)
+          (cd app/android && /opt/gradle-9.3.1/bin/gradle :app:assembleDebug --stacktrace --console=plain)
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lxc-debug-apk
-          path: app/build/app/outputs/flutter-apk/app-debug.apk
+          path: app/build/app/outputs/flutter-apk/*.apk
           if-no-files-found: error
           retention-days: 14
