@@ -21,6 +21,9 @@ env:
   # Cloud runners must not use the Aliyun mirrors (upstream repo defaults to
   # them for local CN builds); official Google/Maven Central first.
   DSH_MAVEN_MIRRORS: "0"
+  # The committed Ubuntu deb lock is stale against this mirror (git 1ubuntu7.4
+  # was pruned); re-resolve package versions from the mirror index instead.
+  UPDATE_DEB_LOCK: "1"
 
 jobs:
   apk:
