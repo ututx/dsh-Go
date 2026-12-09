@@ -25,7 +25,7 @@ env:
 jobs:
   apk:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -37,7 +37,23 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
 
-      - name: Build the debug APK
+      # The APK must carry the Linux runtime bundle, or first launch fails
+      # with「安装未完成 / App 内的运行环境包不完整」. runtime/build-runtime.sh
+      # produces runtime/out/<abi>/assets/runtime/* which build.gradle.kts
+      # merges into the matching flavor. Only arm64-v8a is needed here.
+      - name: Restore runtime build cache
+        uses: actions/cache@668a4222ef9e535c1eaeeba9638276a54c211a50f # v4
+        with:
+          path: |
+            runtime/.cache
+            runtime/out
+          key: lxc-runtime-${{ hashFiles('runtime/build-runtime.sh', 'runtime/lib/*.py', 'runtime/locks/**', 'runtime/patches/pins.json') }}
+          restore-keys: lxc-runtime-
+
+      - name: Build the arm64-v8a runtime bundle
+        run: bash runtime/build-runtime.sh arm64-v8a
+
+      - name: Build the arm64 debug APK
         run: |
           (cd app && flutter pub get)
           if [ ! -x /opt/gradle-9.3.1/bin/gradle ]; then
@@ -45,7 +61,7 @@ jobs:
             mkdir -p /opt && unzip -q -o /tmp/gradle.zip -d /opt
           fi
           (cd app/android && printf 'flutter.sdk=%s\nandroid.sdk.dir=%s\n' "$(dirname "$(dirname "$(which flutter)")")" "$ANDROID_SDK" > local.properties)
-          (cd app/android && /opt/gradle-9.3.1/bin/gradle :app:assembleDebug --stacktrace --console=plain)
+          (cd app/android && /opt/gradle-9.3.1/bin/gradle :app:assembleArm64Debug --stacktrace --console=plain)
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
