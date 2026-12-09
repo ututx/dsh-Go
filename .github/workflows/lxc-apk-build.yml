@@ -35,11 +35,12 @@ jobs:
 
       - name: Build the debug APK
         run: |
-          (cd app && flutter pub get && flutter build apk --debug)
+          (cd app && flutter build apk --debug --verbose 2>&1 | tee /tmp/apk-build.log)
+          test -f app/build/app/outputs/flutter-apk/app-debug.apk
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lxc-debug-apk
-          path: app/build/app/outputs/flutter-apk/*.apk
+          path: app/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 14
