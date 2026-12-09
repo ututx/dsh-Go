@@ -124,6 +124,9 @@ class ProcessLaunchGuardTest {
         diagnosticJavaOwner,
         // Only the standard fixed-argv self-update command, separately constrained below.
         updateJavaOwner,
+        // The LXC engine's launcher: `su -c <quoted droidspaces argv>` pipe-feeding the
+        // container's engine run; the same Java-owned launch shape as DshProcess.
+        "app/android/app/src/main/kotlin/io/github/ccch1mneyyy/dsh_app/runtime/LxcEngineProcess.kt",
     )
     private val localHelper = "app/lib/remote/ssh/remote_shell.dart"
 

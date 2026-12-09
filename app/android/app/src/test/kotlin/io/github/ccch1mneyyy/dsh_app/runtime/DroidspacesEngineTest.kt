@@ -31,7 +31,7 @@ class DroidspacesEngineTest {
 
     @Test fun suCommandJoinsQuotedWordsUnderSu() {
         assertEquals(
-            "su -c " + DroidspacesEngine.quote(DroidspacesEngine.CLI) + " -n dsh run -- dsh web",
+            "su -c '${DroidspacesEngine.CLI}' '-n' 'dsh' 'run' '--' 'dsh' 'web'",
             DroidspacesEngine.suCommand(DroidspacesEngine.runArgs("dsh", listOf("dsh", "web"))),
         )
     }
