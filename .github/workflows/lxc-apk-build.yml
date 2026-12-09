@@ -18,6 +18,9 @@ env:
   FLUTTER_VERSION: 3.47.7
   TZ: Asia/Shanghai
   ANDROID_SDK: /usr/local/lib/android/sdk
+  # Cloud runners must not use the Aliyun mirrors (upstream repo defaults to
+  # them for local CN builds); official Google/Maven Central first.
+  DSH_MAVEN_MIRRORS: "0"
 
 jobs:
   apk:
