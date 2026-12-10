@@ -274,7 +274,10 @@ class RuntimeController private constructor(private val app: Context) : DshProce
      */
     private fun lxcName(): String =
         prefs.getString(K_LXC_NAME, DroidspacesEngine.DEFAULT_CONTAINER).orEmpty()
-        .filter { it.isLetterOrDigit() || it == '_' || it == '-' }.ifEmpty { DroidspacesEngine.DEFAULT_CONTAINER }
+        // The same charset Droidspaces accepts for container names, so a name
+        // saved here always matches the container it points at (spaces included).
+        .filter { it.isLetterOrDigit() || it == '_' || it == '-' || it == '.' || it == ' ' }
+        .ifEmpty { DroidspacesEngine.DEFAULT_CONTAINER }
 
     private fun lxc() = DirectLaunch.Preference(
         saved = prefs.getBoolean(K_LXC_ENGINE, false),
