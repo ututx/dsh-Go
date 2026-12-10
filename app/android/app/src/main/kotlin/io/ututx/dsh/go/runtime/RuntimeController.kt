@@ -924,9 +924,8 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         // The container shares the host network, so the port the engine
         // listens on inside the container IS the host port the app probes.
         val port = DshProcess.pickPort()
-        // Inside the container the guest runs directly; the proot prefix would
-        // fail (no libproot.so there). Fall back to slicing it off when an
-        // older manifest carries no lxcArgv.
+        // The proot-only env keys carry placeholders; drop them, keep the app's keys.
+        val guestEnv = manifest.launchEnv.filter { !it.value.contains('{') } + pendingEnv
         val template = if (manifest.launchLxcArgv.isNotEmpty()) manifest.launchLxcArgv
         else manifest.launchArgv.map {
             it.replace("{ROOTFS}", "/").replace("{TMP}", "/tmp").replace("{PORT}", port.toString())
@@ -934,16 +933,16 @@ class RuntimeController private constructor(private val app: Context) : DshProce
             val first = list.indexOf("/usr/bin/env")
             if (first < 0) list else list.drop(first)
         }
-        // The proot-only env keys carry placeholders; drop them, keep the app's keys.
-        val guestEnv = manifest.launchEnv.filter { !it.value.contains('{') } + pendingEnv
         // The user's command replaces the manifest's dsh line (same env
         // prefix stays); what the engine launcher looks like inside the
         // container is the device's own business.
-        val cmd = lxcCmd()
-        val argv = if (cmd != null) {
-            val sh = template.indexOf("/bin/sh")
+        val argv = if (lxcCmd() != null) {
+            val expanded = template.flatMap { arg ->
+                if (arg == "{GUEST_ENV}") guestEnv.map { entry -> "${entry.key}=${entry.value}" } else listOf(arg)
+            }
+            val sh = expanded.indexOf("/bin/sh")
             check(sh > 0) { "manifest guest argv has no /bin/sh to replace" }
-            template.take(sh) + listOf("/bin/sh", "-c", cmd)
+            expanded.take(sh) + listOf("/bin/sh", "-c", lxcCmd()!!)
         } else {
             template.flatMap { arg ->
                 if (arg == "{GUEST_ENV}") guestEnv.map { entry -> "${entry.key}=${entry.value}" } else listOf(arg)
