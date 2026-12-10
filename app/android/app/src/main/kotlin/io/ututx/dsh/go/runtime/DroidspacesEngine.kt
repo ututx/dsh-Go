@@ -1,5 +1,7 @@
 package io.ututx.dsh.go.runtime
 
+import android.content.Context
+import android.content.pm.PackageManager
 import java.io.File
 
 /**
@@ -10,6 +12,7 @@ import java.io.File
  */
 object DroidspacesEngine {
     const val CLI = "/data/local/Droidspaces/bin/droidspaces"
+    const val PACKAGE = "com.droidspaces.app"
     const val DEFAULT_CONTAINER = "dsh"
 
     fun quote(value: String): String {
@@ -17,8 +20,16 @@ object DroidspacesEngine {
         return "'" + value.replace("'", "'\\''") + "'"
     }
 
-    /** Whether the Droidspaces backend is installed on this device. */
-    fun installed(cli: String = CLI): Boolean = File(cli).isFile
+    /**
+     * Whether the Droidspaces backend is installed on this device. The CLI stat can fail when
+     * the backend directory is root-only readable, so the app's presence is the fallback:
+     * its first-run setup installs the backend, and a missing backend fails loudly at launch.
+     */
+    fun installed(context: Context): Boolean =
+        File(CLI).isFile || runCatching {
+            context.packageManager.getPackageInfo(PACKAGE, 0)
+            true
+        }.getOrDefault(false)
 
     /** One root shell command: `su -c '<quoted args joined by spaces>'`. */
     fun suCommand(args: List<String>): String =

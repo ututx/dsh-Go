@@ -278,7 +278,7 @@ class RuntimeController private constructor(private val app: Context) : DshProce
 
     private fun lxc() = DirectLaunch.Preference(
         saved = prefs.getBoolean(K_LXC_ENGINE, false),
-        available = DroidspacesEngine.installed(),
+        available = DroidspacesEngine.installed(app),
         failedRuntime = null,
         runtime = null,
     )
@@ -287,7 +287,7 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         check(process == null && lxcProcess == null && phase !in setOf(Phase.STARTING, Phase.RUNNING, Phase.STOPPING, Phase.INSTALLING) && !resetting) {
             "stop the engine before changing its launch method"
         }
-        check(!enabled || DroidspacesEngine.installed()) { "Droidspaces is not installed on this device" }
+        check(!enabled || DroidspacesEngine.installed(app)) { "Droidspaces is not installed on this device" }
         val edit = prefs.edit().putBoolean(K_LXC_ENGINE, enabled)
         if (enabled) {
             edit.putBoolean(K_DIRECT_ENGINE, false).putBoolean(K_TAWC_ENGINE, false)
