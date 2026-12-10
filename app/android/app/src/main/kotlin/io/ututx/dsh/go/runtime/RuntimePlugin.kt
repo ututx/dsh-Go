@@ -244,6 +244,14 @@ class RuntimePlugin :
                     result.error("launch_method_unavailable", error.message, null)
                 }
             }
+            "setLxcContainerName" -> {
+                try {
+                    controller.setLxcContainerName(call.argument<String>("name") ?: "")
+                    result.success(null)
+                } catch (error: IllegalStateException) {
+                    result.error("container_name_invalid", error.message, null)
+                }
+            }
             "failureLog" -> result.success(controller.failureLog())
             "batteryExempt" -> {
                 val pm = appContext.getSystemService(Context.POWER_SERVICE) as PowerManager

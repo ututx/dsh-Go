@@ -755,6 +755,8 @@ class RuntimeBridge {
   Future<void> setDirectEngine(bool enabled) => _methods.invokeMethod<void>('setDirectEngine', {'enabled': enabled});
   Future<void> setTawcEngine(bool enabled) => _methods.invokeMethod<void>('setTawcEngine', {'enabled': enabled});
   Future<void> setLxcEngine(bool enabled) => _methods.invokeMethod<void>('setLxcEngine', {'enabled': enabled});
+  Future<void> setLxcContainerName(String name) =>
+      _methods.invokeMethod<void>('setLxcContainerName', {'name': name});
 
   /// Output around the last failure, tokens masked.
   Future<List<String>> failureLog() async => (await _methods.invokeListMethod<String>('failureLog')) ?? const [];

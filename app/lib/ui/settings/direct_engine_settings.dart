@@ -6,6 +6,8 @@ import '../../runtime/runtime_bridge.dart';
 import '../../runtime/runtime_state.dart';
 import '../common/brief_notice.dart';
 import '../phone/trace/phone_trace_page.dart';
+import '../theme/app_icons.dart';
+import '../workspace/text_prompt.dart';
 import 'settings_widgets.dart';
 
 /// Direct launch (off by default) and tawcroot launch (on by default), at most one on; a
@@ -112,6 +114,14 @@ class _DirectEngineSettingsState extends ConsumerState<DirectEngineSettings> {
           value: status.lxcEngineEnabled,
           onChanged: lxcEnabled ? _changeLxc : null,
         ),
+        // The container setup lives in Droidspaces; the engine must match it
+        // by name, so rename here rather than in the container app.
+        SettingsTile(
+          title: l10n.phoneLxcContainerTitle,
+          subtitle: l10n.phoneLxcContainerHint,
+          trailing: const Icon(AppIcons.edit, size: 18),
+          onTap: stopped ? _renameLxcContainer : null,
+        ),
       ],
     );
   }
@@ -120,6 +130,31 @@ class _DirectEngineSettingsState extends ConsumerState<DirectEngineSettings> {
     setState(() => _saving = true);
     try {
       await ref.read(runtimeBridgeProvider).setLxcEngine(value);
+    } catch (_) {
+      if (mounted) showBriefNotice(context, context.l10n.phoneDirectChangeFailed);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _renameLxcContainer() async {
+    final text = await showTextPrompt(
+      context,
+      title: l10n.phoneLxcContainerTitle,
+      initial: status.lxcContainerName ?? '',
+      hint: 'dsh',
+      validate: (name) {
+        if (name.isEmpty) return l10n.phoneLxcContainerNameRequired;
+        if (!RegExp(r'^[A-Za-z0-9._\- ]+$').hasMatch(name)) {
+          return l10n.phoneLxcContainerNameInvalid;
+        }
+        return null;
+      },
+    );
+    if (text == null || text.trim().isEmpty) return;
+    setState(() => _saving = true);
+    try {
+      await ref.read(runtimeBridgeProvider).setLxcContainerName(text.trim());
     } catch (_) {
       if (mounted) showBriefNotice(context, context.l10n.phoneDirectChangeFailed);
     } finally {

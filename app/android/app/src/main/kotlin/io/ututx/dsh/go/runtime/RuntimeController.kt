@@ -296,6 +296,22 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         emitStatus()
     }
 
+    /** The Droidspaces container the LXC engine runs in; renamed while the engine is stopped. */
+    @Synchronized fun setLxcContainerName(name: String) {
+        check(process == null && lxcProcess == null && phase !in setOf(
+            Phase.STARTING, Phase.RUNNING, Phase.STOPPING, Phase.INSTALLING) && !resetting) {
+            "stop the engine before changing the container name"
+        }
+        val trimmed = name.trim()
+        // Match Droidspaces' own container name charset (letters, digits, '.', '_',
+        // '-', spaces) so a rename here can always reference an existing container.
+        check(trimmed.isNotEmpty() && trimmed.length < 256 && trimmed.all {
+            it.isLetterOrDigit() || it == '.' || it == '_' || it == '-' || it == ' '
+        }) { "invalid container name" }
+        prefs.edit().putString(K_LXC_NAME, trimmed).apply()
+        emitStatus()
+    }
+
     /** Selects a separate workspace index for the next launch; never opens either index here. */
     fun setWorkspaceRecovery(enabled: Boolean, onDone: (Throwable?) -> Unit) {
         worker.execute {
