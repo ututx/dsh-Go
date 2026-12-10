@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -57,7 +59,7 @@ class _ExternalEngineSettingsState extends ConsumerState<ExternalEngineSettings>
       hero: PageHero(
         leading: const Icon(AppIcons.engine, size: 26),
         title: l10n.phoneExternalEngineTitle,
-        subtitle: engineDetail(status),
+        subtitle: Text(engineDetail(status)),
       ),
       slivers: [
         SliverList.list(
