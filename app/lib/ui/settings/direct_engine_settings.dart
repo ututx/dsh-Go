@@ -119,9 +119,11 @@ class _DirectEngineSettingsState extends ConsumerState<DirectEngineSettings> {
         // by name, so rename here rather than in the container app.
         SettingsTile(
           title: l10n.phoneLxcContainerTitle,
-          subtitle: l10n.phoneLxcContainerHint,
+          subtitle: status.lxcContainerName?.isNotEmpty == true
+              ? status.lxcContainerName
+              : l10n.phoneLxcContainerHint,
           trailing: const Icon(AppIcons.edit, size: 18),
-          onTap: stopped ? _renameLxcContainer : null,
+          onTap: _renameLxcContainer,
         ),
       ],
     );
