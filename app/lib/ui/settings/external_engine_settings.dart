@@ -185,8 +185,8 @@ class _ExternalEngineSettingsState extends ConsumerState<ExternalEngineSettings>
           ),
           FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor: DshColors.of(context).danger,
-              foregroundColor: DshColors.of(context).onDanger,
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
             ),
             onPressed: () => Navigator.pop(context, true),
             child: Text(context.l10n.commonStop),
@@ -376,38 +376,39 @@ class _Capsule extends StatelessWidget {
           shape: const StadiumBorder(),
           clipBehavior: Clip.antiAlias,
           child: AnimatedContainer(
-          duration: duration,
-          curve: AppMotion.std,
-          constraints: const BoxConstraints(minHeight: _Actions.height),
-          decoration: ShapeDecoration(color: bg, shape: const StadiumBorder()),
-          child: InkWell(
-            onTap: onTap,
-            splashFactory: rowSplash(context),
-            highlightColor: fg.withValues(alpha: 0.08),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  SizedBox.square(
-                    dimension: 20,
-                    child: busy
-                        ? Padding(
-                            padding: const EdgeInsets.all(2.5),
-                            child: CircularProgressIndicator(strokeWidth: 2, color: fg),
-                          )
-                        : Icon(icon, size: 20, color: fg),
-                  ),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelLarge?.copyWith(color: fg),
+            duration: duration,
+            curve: AppMotion.std,
+            constraints: const BoxConstraints(minHeight: _Actions.height),
+            decoration: ShapeDecoration(color: bg, shape: const StadiumBorder()),
+            child: InkWell(
+              onTap: onTap,
+              splashFactory: rowSplash(context),
+              highlightColor: fg.withValues(alpha: 0.08),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    SizedBox.square(
+                      dimension: 20,
+                      child: busy
+                          ? Padding(
+                              padding: const EdgeInsets.all(2.5),
+                              child: CircularProgressIndicator(strokeWidth: 2, color: fg),
+                            )
+                          : Icon(icon, size: 20, color: fg),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelLarge?.copyWith(color: fg),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
