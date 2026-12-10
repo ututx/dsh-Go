@@ -724,7 +724,16 @@ class RuntimeController private constructor(private val app: Context) : DshProce
     @Synchronized internal fun startProcess(): Boolean {
         if (safShare.state.runtimeBlocked) return false
         if (process != null || phase == Phase.INSTALLING || phase == Phase.STOPPING) return true
-        if (lxc().enabled) return startLxcRun()
+        if (lxc().enabled) {
+            // The last guard: nothing on the LXC path may escape as an
+            // uncaught throw; the service would take the app down with it.
+            return try {
+                startLxcRun()
+            } catch (e: Exception) {
+                log("[dsh-app] lxc engine start crashed: ${e.javaClass.simpleName}: ${e.message}", "system")
+                false
+            }
+        }
         serviceRecovery.beginRun()
         lastLaunch = null
         val problem = try {
@@ -922,6 +931,7 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         setPhase(Phase.STARTING)
         timeline.requested()
         try {
+            log("[dsh-app] launch method: lxc (droidspaces container $name)", "system")
             lxcProcess = LxcEngineProcess(
                 app,
                 onLog = { line, stream, storageLine -> onLog(line, stream, storageLine) },
@@ -934,6 +944,9 @@ class RuntimeController private constructor(private val app: Context) : DshProce
                     it.replace("{ROOTFS}", "/").replace("{TMP}", "/tmp").replace("{PORT}", port.toString())
                 },
             )
+            // ProcessBuilder.start() throws when the root shell cannot spawn;
+            // inside the try so a denied su fails the start, not the app.
+            lxcProcess?.start()
         } catch (e: Exception) {
             // A root shell that cannot spawn must fail the start cleanly; an
             // uncaught throw here would kill the service (and the app) instead.
@@ -941,8 +954,6 @@ class RuntimeController private constructor(private val app: Context) : DshProce
             publishStartupFailure(e.message ?: e.javaClass.simpleName, ownerReleased = true)
             return false
         }
-        log("[dsh-app] launch method: lxc (droidspaces container $name)", "system")
-        lxcProcess?.start()
         return true
     }
 
