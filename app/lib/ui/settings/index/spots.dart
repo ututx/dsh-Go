@@ -91,6 +91,7 @@ enum SettingsPageId {
   privacy,
   sharedLinks,
   engine,
+  externalContainer,
   remote,
   engineParams,
   subagent,

@@ -4,15 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/l10n.dart';
 import '../../runtime/runtime_bridge.dart';
 import '../../runtime/runtime_state.dart';
-import '../common/app_dialog.dart';
 import '../common/brief_notice.dart';
 import '../phone/trace/phone_trace_page.dart';
-import '../theme/app_icons.dart';
-import '../workspace/text_prompt.dart';
 import 'settings_widgets.dart';
 
-/// Direct launch (off by default) and tawcroot launch (on by default), at most one on; a
-/// change applies only after a deliberate engine stop/start.
+/// Direct launch (off by default) and tawcroot launch (on by default), at most
+/// one on; a change applies only after a deliberate engine stop/start. The
+/// external container (Droidspaces) has its own page; the engine host choice
+/// lives there.
 class DirectEngineSettings extends ConsumerStatefulWidget {
   const DirectEngineSettings({super.key});
 
@@ -57,19 +56,6 @@ class _DirectEngineSettingsState extends ConsumerState<DirectEngineSettings> {
         : status.inSafeMode
         ? l10n.phoneDirectSafeHint
         : l10n.phoneTawcHint;
-    // LXC: the Droidspaces backend must exist; the engine then runs in the container.
-    final lxcAvailable = status.lxcEngineAvailable;
-    final lxcEnabled =
-        runtime.loaded && stopped && !_saving && (lxcAvailable || status.lxcEngineEnabled);
-    final lxcHint = !lxcAvailable
-        ? l10n.phoneLxcNeedsDroidspaces
-        : !stopped
-        ? l10n.phoneDirectStopFirst
-        : status.inSafeMode
-        ? l10n.phoneDirectSafeHint
-        : status.lxcEngineEnabled
-        ? l10n.phoneLxcRunning
-        : l10n.phoneLxcHint;
     final hint = !status.directEngineAvailable
         ? l10n.phoneDirectNeedsRuntime
         : directFailed && !status.directEngineEnabled
@@ -109,105 +95,7 @@ class _DirectEngineSettingsState extends ConsumerState<DirectEngineSettings> {
           value: status.tawcEngineEnabled,
           onChanged: tawcEnabled ? _changeTawc : null,
         ),
-        SettingsSwitchTile(
-          title: l10n.phoneLxcEngine,
-          subtitle: lxcHint,
-          value: status.lxcEngineEnabled,
-          onChanged: lxcEnabled ? _changeLxc : null,
-        ),
-        // The container setup lives in Droidspaces; the engine must match it
-        // by name, so rename here rather than in the container app.
-        SettingsTile(
-          title: l10n.phoneLxcContainerTitle,
-          subtitle: status.lxcContainerName?.isNotEmpty == true
-              ? status.lxcContainerName
-              : l10n.phoneLxcContainerHint,
-          trailing: const Icon(AppIcons.edit, size: 18),
-          onTap: _renameLxcContainer,
-        ),
-        // A container image without our manifest's dsh layout runs its own
-        // launcher; the app replaces the guest command, keeping its env.
-        SettingsTile(
-          title: l10n.phoneLxcCmdTitle,
-          subtitle: l10n.phoneLxcCmdHint,
-          trailing: const Icon(AppIcons.edit, size: 18),
-          onTap: _renameLxcCmd,
-        ),
       ],
-    );
-  }
-
-  Future<void> _changeLxc(bool value) async {
-    setState(() => _saving = true);
-    try {
-      await ref.read(runtimeBridgeProvider).setLxcEngine(value);
-    } catch (_) {
-      if (mounted) showBriefNotice(context, context.l10n.phoneDirectChangeFailed);
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  Future<void> _renameLxcContainer() async {
-    final bridge = ref.read(runtimeBridgeProvider);
-    final detected = await bridge.listLxcContainers();
-    final chosen = detected.isEmpty
-        ? null
-        : await _pickContainer(detected);
-    final text = chosen ??
-        await showTextPrompt(
-      context,
-      title: context.l10n.phoneLxcContainerTitle,
-      initial: ref.read(localRuntimeProvider).status.lxcContainerName ?? '',
-      hint: 'dsh',
-      validate: (name) {
-        if (name.isEmpty) return context.l10n.phoneLxcContainerNameRequired;
-        if (!RegExp(r'^[A-Za-z0-9._\- ]+$').hasMatch(name)) {
-          return context.l10n.phoneLxcContainerNameInvalid;
-        }
-        return null;
-      },
-    );
-    if (text == null || text.trim().isEmpty) return;
-    setState(() => _saving = true);
-    try {
-      await bridge.setLxcContainerName(text.trim());
-    } catch (_) {
-      if (mounted) showBriefNotice(context, context.l10n.phoneDirectChangeFailed);
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  Future<void> _renameLxcCmd() async {
-    final text = await showTextPrompt(
-      context,
-      title: context.l10n.phoneLxcCmdTitle,
-      initial: ref.read(localRuntimeProvider).status.lxcLaunchCmd ?? '',
-      caption: context.l10n.phoneLxcCmdHint,
-      confirm: context.l10n.phoneLxcCmdSave,
-      validate: (name) {
-        if (name.isEmpty) return context.l10n.phoneLxcCmdRequired;
-        return null;
-      },
-    );
-    if (text == null) return;
-    setState(() => _saving = true);
-    try {
-      await ref.read(runtimeBridgeProvider).setLxcLaunchCmd(text.trim());
-    } catch (_) {
-      if (mounted) showBriefNotice(context, context.l10n.phoneDirectChangeFailed);
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  /// A chooser over [containers]; null when cancelled, or the user takes the
-  /// manual field instead. Printed beside the "pick" it stands for.
-  Future<String?> _pickContainer(List<String> containers) async {
-    return showAppDialog<String>(
-      context: context,
-      builder: (_) => _ContainerPicker(containers: containers),
     );
   }
 
@@ -231,36 +119,5 @@ class _DirectEngineSettingsState extends ConsumerState<DirectEngineSettings> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
-  }
-}
-
-/// Lists the containers this device has, one row per name; picking one
-/// resolves to it. Cancel resolves to null, and the caller falls back to
-/// the manual field.
-class _ContainerPicker extends StatelessWidget {
-  const _ContainerPicker({required this.containers});
-
-  final List<String> containers;
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final name in containers)
-            ListTile(
-              title: Text(name),
-              onTap: () => Navigator.of(context).pop(name),
-            ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(null),
-          child: Text(context.l10n.commonCancel),
-        ),
-      ],
-    );
   }
 }

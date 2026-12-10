@@ -33,6 +33,7 @@ import '../engine/engine_screen.dart';
 import '../engine/engine_status.dart';
 import '../engine_settings/engine_settings_hub.dart';
 import '../engine_settings/web_search_page.dart';
+import 'external_engine_settings.dart';
 import 'media_settings_page.dart';
 import 'stargazer_plaque.dart' show StargazerHubPill, WhaleIslandSettingsBanner;
 import '../features/feature_catalog.dart' show communityPage;
@@ -292,6 +293,13 @@ class SettingsScreen extends ConsumerWidget {
               spot: SettingsIndex.entry(SettingsPageId.engine),
               value: StatusChip(tone: engine.tone, label: engine.label),
               onTap: () => _push(context, const EngineScreen()),
+            ),
+            SettingsTile(
+              icon: AppIcons.engine,
+              tint: SettingsHues.hosts,
+              spot: SettingsIndex.entry(SettingsPageId.externalContainer),
+              value: const SizedBox.shrink(),
+              onTap: () => _push(context, const ExternalEngineSettings()),
             ),
             SettingsTile(
               icon: AppIcons.remoteHosts,
