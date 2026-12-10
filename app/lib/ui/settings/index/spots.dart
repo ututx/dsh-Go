@@ -610,6 +610,13 @@ final _pages = <SettingsPageMeta>[
     links: const ['engine'],
   ),
   SettingsPageMeta(
+    SettingsPageId.externalContainer,
+    title: (l) => l.catalogExternalContainer,
+    group: _hosts,
+    freq: Freq.low,
+    links: const ['external-container'],
+  ),
+  SettingsPageMeta(
     SettingsPageId.remote,
     title: (l) => l.commonRemoteHost,
     group: _hosts,
