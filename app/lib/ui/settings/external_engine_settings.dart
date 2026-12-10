@@ -13,6 +13,7 @@ import '../common/page_hero.dart';
 import '../engine/log_view.dart';
 import '../shell/page_frame.dart';
 import '../theme/app_icons.dart';
+import '../theme/theme.dart';
 import '../workspace/text_prompt.dart';
 import 'background_guide_page.dart';
 import 'diagnostics_page.dart';
