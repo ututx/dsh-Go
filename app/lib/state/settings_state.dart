@@ -17,6 +17,7 @@ class AppSettings {
     this.themeMode = ThemeMode.system,
     this.autoStartLocal = true,
     this.autoStartLocalExplicit = true,
+    this.autoStartExternal = true,
     this.autoApproveCommands = false,
     this.automaticDiagnostics = false,
     this.phoneStorage = false,
@@ -39,6 +40,9 @@ class AppSettings {
 
   /// A stored user choice. Policy defaults never create this preference.
   final bool autoStartLocalExplicit;
+
+  /// The external container's own auto-start; separate from the internal one.
+  final bool autoStartExternal;
 
   /// New local sessions use DSH's `danger-full-access` preset (commands run without asking).
   /// Off by default: there is no sandbox on Android, so each command escalation asks first.
@@ -136,6 +140,7 @@ class SettingsController extends Notifier<AppSettings> {
   static const _apiKeyKey = 'deepseek_api_key';
   static const _themeKey = 'theme_mode';
   static const _autoStartKey = 'auto_start_local';
+  static const _autoStartExternalKey = 'auto_start_external';
   static const _autoApproveKey = 'auto_approve_commands';
   static const _automaticDiagnosticsKey = 'automatic_diagnostics';
   static const _phoneStorageKey = 'phone_storage';
@@ -207,6 +212,7 @@ class SettingsController extends Notifier<AppSettings> {
       ),
       autoStartLocal: prefs?.getBool(_autoStartKey) ?? ref.read(performanceDefaultsProvider).autoStartLocal,
       autoStartLocalExplicit: explicitAutoStart,
+      autoStartExternal: prefs?.getBool(_autoStartExternalKey) ?? true,
       autoApproveCommands: prefs?.getBool(_autoApproveKey) ?? false,
       automaticDiagnostics: prefs?.getBool(_automaticDiagnosticsKey) ?? false,
       phoneStorage: prefs?.getBool(_phoneStorageKey) ?? false,
@@ -350,6 +356,14 @@ class SettingsController extends Notifier<AppSettings> {
     state = state.copyWith(autoStartLocal: value, autoStartLocalExplicit: true);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_autoStartKey, value);
+  }
+
+  Future<void> setAutoStartExternal(bool value) async {
+    await _loaded;
+    if (!ref.mounted) return;
+    state = state.copyWith(autoStartExternal: value);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_autoStartExternalKey, value);
   }
 }
 

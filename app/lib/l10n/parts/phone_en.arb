@@ -22,6 +22,7 @@
   "phoneEngineLocal": "This phone’s engine",
   "phoneEngineLogs": "Logs",
   "phoneEngineAutoStart": "Start when DSH Go opens",
+  "phoneAutoStartExternalHint": "The external container's auto-start, independent of the internal one.",
   "phoneEngineKeepAlive": "Background running",
   "phoneEngineKeepAliveHint": "Prevent Android from stopping the engine",
   "phoneEngineDiagnostics": "Diagnostics",

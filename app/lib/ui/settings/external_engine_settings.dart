@@ -113,6 +113,22 @@ class _ExternalEngineSettingsState extends ConsumerState<ExternalEngineSettings>
               ],
             ),
             const SizedBox(height: 24),
+            SettingsSection(
+              title: l10n.hubEngineStartup,
+              children: [
+                SettingsSwitchTile(
+                  title: l10n.phoneEngineAutoStart,
+                  subtitle: l10n.phoneAutoStartExternalHint,
+                  value: ref.watch(settingsProvider).autoStartExternal,
+                  onChanged: stopped
+                      ? (v) => unawaited(
+                          ref.read(settingsProvider.notifier).setAutoStartExternal(v),
+                        )
+                      : null,
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
               child: TerminalCard(

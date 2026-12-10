@@ -8,12 +8,18 @@ import android.os.PowerManager
 object PerformancePolicy {
     private const val PREFS = "FlutterSharedPreferences"
     private const val MODE = "flutter.performance.mode"
-    private const val AUTO_START = "flutter.auto_start_local"
+    private const val AUTO_START_LOCAL = "flutter.auto_start_local"
+    private const val AUTO_START_EXTERNAL = "flutter.auto_start_external"
 
-    /** Facts were read on a worker. Re-read preferences at the decision, never store a derived default. */
+    /** Facts were read on a worker. Re-read preferences at the decision, never store a derived default.
+     * Which auto-start key applies depends on which engine host the app would use. */
     fun autoStart(context: Context, profile: DeviceProfile): Boolean {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.contains(AUTO_START)) return prefs.getBoolean(AUTO_START, true)
+        // The LXC switch lives in the app's own prefs (dsh_runtime), not here.
+        val external = context.getSharedPreferences("dsh_runtime", Context.MODE_PRIVATE)
+            .getBoolean("lxcEngine", false)
+        val key = if (external) AUTO_START_EXTERNAL else AUTO_START_LOCAL
+        if (prefs.contains(key)) return prefs.getBoolean(key, true)
         return PerformanceRules.autoStart(profile.tier, prefs.getString(MODE, null), null, hot(context))
     }
 

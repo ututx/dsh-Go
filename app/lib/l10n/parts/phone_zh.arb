@@ -22,6 +22,7 @@
   "phoneEngineLocal": "本机引擎",
   "phoneEngineLogs": "日志",
   "phoneEngineAutoStart": "打开 App 时自动启动",
+  "phoneAutoStartExternalHint": "外部容器的自动启动，与内部容器各自独立。",
   "phoneEngineKeepAlive": "后台运行",
   "phoneEngineKeepAliveHint": "防止引擎被系统结束",
   "phoneEngineDiagnostics": "诊断",
