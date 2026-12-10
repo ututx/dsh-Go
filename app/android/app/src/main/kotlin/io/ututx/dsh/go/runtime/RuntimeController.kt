@@ -300,8 +300,14 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         emitStatus()
     }
 
-    /** The Droidspaces containers this device has set up, for the container picker. */
-    fun lxcContainers(): List<String> = DroidspacesEngine.listContainers()
+    /** The Droidspaces containers this device has set up, for the container picker.
+     * Failures are logged: the workspace is root-only, so a denied shell
+     * must say why instead of silently listing nothing. */
+    fun lxcContainers(): List<String> = runCatching {
+        DroidspacesEngine.listContainers()
+    }.onFailure {
+        log("[dsh-app] container list failed: ${it.javaClass.simpleName}: ${it.message}", "system")
+    }.getOrDefault(emptyList())
 
     /** A user-made engine command for the container; null falls back to the manifest. */
     private fun lxcCmd(): String? =

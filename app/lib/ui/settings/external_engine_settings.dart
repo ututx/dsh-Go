@@ -3,17 +3,16 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
 import '../../runtime/runtime_bridge.dart';
 import '../../runtime/runtime_state.dart';
-import '../../state/settings_state.dart';
 import '../common/app_dialog.dart';
 import '../common/brief_notice.dart';
 import '../common/page_hero.dart';
 import '../engine/log_view.dart';
 import '../shell/page_frame.dart';
 import '../theme/app_icons.dart';
-import '../theme/theme.dart';
 import '../workspace/text_prompt.dart';
 import 'background_guide_page.dart';
 import 'diagnostics_page.dart';
@@ -110,21 +109,6 @@ class _ExternalEngineSettingsState extends ConsumerState<ExternalEngineSettings>
                   subtitle: l10n.phoneLxcCmdHint,
                   trailing: const Icon(AppIcons.edit, size: 18),
                   onTap: _renameLxcCmd,
-                ),
-              ],
-            ),
-            const SizedBox(height: 24),
-            SettingsSection(
-              title: l10n.hubEngineStartup,
-              children: [
-                SettingsSwitchTile(
-                  title: l10n.phoneEngineAutoStart,
-                  value: ref.watch(settingsProvider).autoStartLocal,
-                  onChanged: stopped
-                      ? (v) => unawaited(
-                          ref.read(settingsProvider.notifier).setAutoStartLocal(v),
-                        )
-                      : null,
                 ),
               ],
             ),
@@ -284,8 +268,8 @@ class _ExternalEngineSettingsState extends ConsumerState<ExternalEngineSettings>
   }
 }
 
-/// 启动 · 停止 · 重启: three equal capsules, the external container's own
-/// engine controls (no shared engine-screen widgets).
+/// 启动 · 停止 · 重启: three equal-width capsules, copied from the engine
+/// page so the two hosts feel identical (self-contained, no shared widget).
 class _Actions extends StatelessWidget {
   const _Actions({
     super.key,
@@ -302,9 +286,11 @@ class _Actions extends StatelessWidget {
   final Future<void> Function() onStop;
   final Future<void> Function() onRestart;
 
+  static const height = 44.0;
+  static const gap = 10.0;
+
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n;
     final down = phase == RuntimePhase.installed || phase == RuntimePhase.error;
     final running = phase == RuntimePhase.running;
     return Row(
@@ -312,26 +298,26 @@ class _Actions extends StatelessWidget {
         Expanded(
           child: _Capsule(
             icon: AppIcons.play,
-            label: phase == RuntimePhase.error ? l10n.phoneEngineStartAgain : l10n.phoneEngineStart,
+            label: phase == RuntimePhase.error ? context.l10n.phoneEngineStartAgain : context.l10n.phoneEngineStart,
             busy: busy,
             primary: down,
             onTap: down ? onStart : null,
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: gap),
         Expanded(
           child: _Capsule(
             icon: AppIcons.stop,
-            label: l10n.commonStop,
+            label: context.l10n.commonStop,
             busy: busy,
             onTap: running ? onStop : null,
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: gap),
         Expanded(
           child: _Capsule(
             icon: AppIcons.restart,
-            label: l10n.phoneEngineRestart,
+            label: context.l10n.phoneEngineRestart,
             busy: busy,
             onTap: down && !running ? onRestart : null,
           ),
@@ -342,61 +328,71 @@ class _Actions extends StatelessWidget {
 }
 
 class _Capsule extends StatelessWidget {
-  const _Capsule({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.busy,
-    this.primary = false,
-    this.onTap,
-  });
+  const _Capsule({required this.icon, required this.label, this.onTap, this.primary = false, this.busy = false});
 
   final IconData icon;
   final String label;
-  final bool busy;
-  final bool primary;
   final VoidCallback? onTap;
+  final bool primary;
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
     final enabled = onTap != null;
-    return SizedBox(
-      height: 44,
-      child: Material(
-        color: Colors.transparent,
-        shape: const StadiumBorder(),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: busy ? null : onTap,
-          customBorder: const StadiumBorder(),
+    final bg = primary && enabled
+        ? scheme.primary
+        : (dark ? Colors.white.withValues(alpha: 0.08) : scheme.onSurface.withValues(alpha: 0.06));
+    final fg = primary && enabled ? scheme.onPrimary : scheme.onSurface;
+    final duration = AppMotion.of(context, AppMotion.standard);
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: label,
+      excludeSemantics: true,
+      child: AnimatedOpacity(
+        opacity: enabled || busy ? 1 : 0.42,
+        duration: duration,
+        child: Material(
+          color: Colors.transparent,
+          shape: const StadiumBorder(),
+          clipBehavior: Clip.antiAlias,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            decoration: ShapeDecoration(
-              color: enabled && primary ? scheme.primary
-                  : scheme.onSurface.withValues(alpha: 0.06),
-              shape: const StadiumBorder(),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Opacity(
-                  opacity: enabled ? 1 : 0.42,
-                  child: Icon(icon, size: 16, color: enabled && primary ? scheme.onPrimary : scheme.onSurface),
-                ),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Opacity(
-                    opacity: enabled ? 1 : 0.42,
+          duration: duration,
+          curve: AppMotion.std,
+          constraints: const BoxConstraints(minHeight: _Actions.height),
+          decoration: ShapeDecoration(color: bg, shape: const StadiumBorder()),
+          child: InkWell(
+            onTap: onTap,
+            splashFactory: rowSplash(context),
+            highlightColor: fg.withValues(alpha: 0.08),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  SizedBox.square(
+                    dimension: 20,
+                    child: busy
+                        ? Padding(
+                            padding: const EdgeInsets.all(2.5),
+                            child: CircularProgressIndicator(strokeWidth: 2, color: fg),
+                          )
+                        : Icon(icon, size: 20, color: fg),
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
                     child: Text(
                       label,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: enabled && primary ? scheme.onPrimary : scheme.onSurface),
+                      style: theme.textTheme.labelLarge?.copyWith(color: fg),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
