@@ -359,23 +359,43 @@ class _Capsule extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = DshColors.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final enabled = onTap != null;
     return SizedBox(
       height: 44,
       child: Material(
-        color: onTap == null ? colors.surfaceAlt : (primary ? colors.primary : colors.surfaceAlt),
-        borderRadius: BorderRadius.circular(10),
+        color: Colors.transparent,
+        shape: const StadiumBorder(),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: busy ? null : onTap,
-          borderRadius: BorderRadius.circular(10),
-          child: Padding(
+          customBorder: const StadiumBorder(),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            decoration: ShapeDecoration(
+              color: enabled && primary ? scheme.primary
+                  : scheme.onSurface.withValues(alpha: 0.06),
+              shape: const StadiumBorder(),
+            ),
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(icon, size: 16, color: onTap == null ? colors.textDisabled : (primary ? colors.onPrimary : colors.text)),
+                Opacity(
+                  opacity: enabled ? 1 : 0.42,
+                  child: Icon(icon, size: 16, color: enabled && primary ? scheme.onPrimary : scheme.onSurface),
+                ),
                 const SizedBox(width: 6),
-                Flexible(child: Text(label, overflow: TextOverflow.ellipsis, style: TextStyle(color: onTap == null ? colors.textDisabled : (primary ? colors.onPrimary : colors.text)))),
+                Flexible(
+                  child: Opacity(
+                    opacity: enabled ? 1 : 0.42,
+                    child: Text(
+                      label,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: enabled && primary ? scheme.onPrimary : scheme.onSurface),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
