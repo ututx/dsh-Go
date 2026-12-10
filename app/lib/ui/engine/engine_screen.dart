@@ -168,7 +168,9 @@ class EngineScreen extends ConsumerWidget {
                   const SafeModeSettingsTiles(showAutoSwitch: false, icon: false),
               ],
             ),
-            if (!missing)
+            // Logs belong to this page's own engine host: while the external
+            // container engine runs, the internal one has nothing to log.
+            if (!missing && (internalPhase.isBusy || internalPhase == RuntimePhase.running || internalPhase == RuntimePhase.error))
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
                 child: Consumer(
@@ -177,6 +179,14 @@ class EngineScreen extends ConsumerWidget {
                     lines: ref.watch(localRuntimeLogsProvider),
                     height: logHeight,
                   ),
+                ),
+              )
+            else if (!missing)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                child: Text(
+                  l10n.phoneEngineLogsIdle,
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),
             // Their home is 设置; the way in from here keeps the name.

@@ -4236,6 +4236,7 @@
   "phoneEngineAutoStart": "Start when DSH Go opens",
   "phoneEngineExternalRunning": "The external container engine is running",
   "phoneEngineInternalRunning": "The internal container engine is running",
+  "phoneEngineLogsIdle": "This host's engine is not running; no logs",
   "phoneEngineHostSwitchHint": "The other engine host is running; stop it before starting this one.",
   "phoneAutoStartExternalHint": "The external container's auto-start, independent of the internal one.",
   "phoneEngineKeepAlive": "Background running",

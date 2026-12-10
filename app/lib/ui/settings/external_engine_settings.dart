@@ -137,14 +137,27 @@ class _ExternalEngineSettingsState extends ConsumerState<ExternalEngineSettings>
               ],
             ),
             const SizedBox(height: 24),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-              child: TerminalCard(
-                title: l10n.phoneEngineLogs,
-                lines: ref.watch(localRuntimeLogsProvider),
-                height: logHeight,
+            // Logs belong to this page's own engine host: while the internal
+            // engine runs, the container one has nothing to log.
+            if (externalPhase.isBusy ||
+                externalPhase == RuntimePhase.running ||
+                externalPhase == RuntimePhase.error)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                child: TerminalCard(
+                  title: l10n.phoneEngineLogs,
+                  lines: ref.watch(localRuntimeLogsProvider),
+                  height: logHeight,
+                ),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                child: Text(
+                  l10n.phoneEngineLogsIdle,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               ),
-            ),
             SettingsSection(
               title: l10n.commonMore,
               children: [
