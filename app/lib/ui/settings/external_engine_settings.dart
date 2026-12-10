@@ -4,15 +4,23 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/l10n.dart';
 import '../../runtime/runtime_bridge.dart';
 import '../../runtime/runtime_state.dart';
+import '../../state/settings_state.dart';
 import '../common/app_dialog.dart';
 import '../common/brief_notice.dart';
+import '../common/page_hero.dart';
+import '../engine/engine_screen.dart' show EngineActions, engineDetail;
+import '../engine/log_view.dart';
+import '../shell/page_frame.dart';
 import '../theme/app_icons.dart';
 import '../workspace/text_prompt.dart';
+import 'background_guide_page.dart';
+import 'diagnostics_page.dart';
 import 'settings_widgets.dart';
 
-/// The engine in an external container (Droidspaces): pick the container, give
-/// its dsh launcher, switch the engine host on. Independent of the internal
-/// container's launch methods; applying needs the engine stopped.
+/// The engine in an external container (Droidspaces): manage it like the
+/// internal container, and configure which container it runs in. The engine
+/// host choice is the LXC switch; the rest of the page mirrors the engine
+/// management the internal container page offers.
 class ExternalEngineSettings extends ConsumerStatefulWidget {
   const ExternalEngineSettings({super.key});
 
@@ -42,33 +50,97 @@ class _ExternalEngineSettingsState extends ConsumerState<ExternalEngineSettings>
         : status.lxcEngineEnabled
         ? l10n.phoneLxcRunning
         : l10n.phoneLxcHint;
+    final logHeight = (MediaQuery.sizeOf(context).height * 0.42).clamp(260.0, 520.0);
 
-    return SettingsSection(
+    return AppPage(
       title: l10n.phoneExternalEngineTitle,
-      children: [
-        SettingsSwitchTile(
-          title: l10n.phoneLxcEngine,
-          subtitle: hint,
-          value: status.lxcEngineEnabled,
-          onChanged: enabled ? _changeLxc : null,
-        ),
-        // The container setup lives in Droidspaces; the engine must match it
-        // by name, so rename here rather than in the container app.
-        SettingsTile(
-          title: l10n.phoneLxcContainerTitle,
-          subtitle: status.lxcContainerName?.isNotEmpty == true
-              ? status.lxcContainerName
-              : l10n.phoneLxcContainerHint,
-          trailing: const Icon(AppIcons.edit, size: 18),
-          onTap: _renameLxcContainer,
-        ),
-        // A container image without our manifest's dsh layout runs its own
-        // launcher; the app replaces the guest command, keeping its env.
-        SettingsTile(
-          title: l10n.phoneLxcCmdTitle,
-          subtitle: l10n.phoneLxcCmdHint,
-          trailing: const Icon(AppIcons.edit, size: 18),
-          onTap: _renameLxcCmd,
+      hero: PageHero(
+        leading: const Icon(AppIcons.engine, size: 26),
+        title: l10n.phoneExternalEngineTitle,
+        subtitle: engineDetail(status),
+      ),
+      slivers: [
+        SliverList.list(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+              child: EngineActions(phase: status.phase),
+            ),
+            SettingsSection(
+              title: l10n.phoneExternalEngineConfig,
+              children: [
+                SettingsSwitchTile(
+                  title: l10n.phoneLxcEngine,
+                  subtitle: hint,
+                  value: status.lxcEngineEnabled,
+                  onChanged: enabled ? _changeLxc : null,
+                ),
+                // The container setup lives in Droidspaces; the engine must
+                // match it by name, so rename here rather than in the app.
+                SettingsTile(
+                  title: l10n.phoneLxcContainerTitle,
+                  subtitle: status.lxcContainerName?.isNotEmpty == true
+                      ? status.lxcContainerName
+                      : l10n.phoneLxcContainerHint,
+                  trailing: const Icon(AppIcons.edit, size: 18),
+                  onTap: _renameLxcContainer,
+                ),
+                // A container image without our manifest's dsh layout runs its
+                // own launcher; the app replaces the guest command, keeping env.
+                SettingsTile(
+                  title: l10n.phoneLxcCmdTitle,
+                  subtitle: l10n.phoneLxcCmdHint,
+                  trailing: const Icon(AppIcons.edit, size: 18),
+                  onTap: _renameLxcCmd,
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+            SettingsSection(
+              title: l10n.hubEngineStartup,
+              children: [
+                SettingsSwitchTile(
+                  title: l10n.phoneEngineAutoStart,
+                  
+                  value: ref.watch(settingsProvider).autoStartLocal,
+                  onChanged: stopped
+                      ? (v) => unawaited(
+                          ref.read(settingsProvider.notifier).setAutoStartLocal(v),
+                        )
+                      : null,
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+              child: TerminalCard(
+                title: l10n.phoneEngineLogs,
+                lines: ref.watch(localRuntimeLogsProvider),
+                height: logHeight,
+              ),
+            ),
+            SettingsSection(
+              title: l10n.commonMore,
+              children: [
+                SettingsTile(
+                  title: l10n.phoneEngineKeepAlive,
+                  subtitle: l10n.phoneEngineKeepAliveHint,
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(builder: (_) => const BackgroundGuidePage()),
+                  ),
+                ),
+                SettingsTile(
+                  title: l10n.phoneEngineDiagnosticsHint.isNotEmpty
+                    ? l10n.diagnosticsForAi
+                    : l10n.phoneEngineDiagnosticsHint,
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(builder: (_) => const DiagnosticsPage()),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ],
     );
@@ -90,7 +162,10 @@ class _ExternalEngineSettingsState extends ConsumerState<ExternalEngineSettings>
     final detected = await bridge.listLxcContainers();
     final chosen = detected.isEmpty
         ? null
-        : await _pickContainer(detected);
+        : await showAppDialog<String>(
+            context: context,
+            builder: (_) => _ContainerPicker(containers: detected),
+          );
     final text = chosen ??
         await showTextPrompt(
       context,
@@ -138,30 +213,35 @@ class _ExternalEngineSettingsState extends ConsumerState<ExternalEngineSettings>
       if (mounted) setState(() => _saving = false);
     }
   }
+}
 
-  /// A chooser over [containers]; null when cancelled, or the user takes the
-  /// manual field instead.
-  Future<String?> _pickContainer(List<String> containers) async {
-    return showAppDialog<String>(
-      context: context,
-      builder: (_) => AlertDialog(
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final name in containers)
-              ListTile(
-                title: Text(name),
-                onTap: () => Navigator.of(context).pop(name),
-              ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(null),
-            child: Text(context.l10n.commonCancel),
-          ),
+/// Lists the containers this device has, one row per name; picking one
+/// resolves to it. Cancel resolves to null, and the caller falls back to
+/// the manual field.
+class _ContainerPicker extends StatelessWidget {
+  const _ContainerPicker({required this.containers});
+
+  final List<String> containers;
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final name in containers)
+            ListTile(
+              title: Text(name),
+              onTap: () => Navigator.of(context).pop(name),
+            ),
         ],
       ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(null),
+          child: Text(context.l10n.commonCancel),
+        ),
+      ],
     );
   }
 }

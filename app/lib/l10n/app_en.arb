@@ -4669,6 +4669,7 @@
   "phoneExternalEngineSummary": "Run the local engine in an external container such as Droidspaces",
   "phoneExternalEngineHint": "Requires Droidspaces installed with root; container name and launch command are configured here",
   "phoneExternalEngineName": "Container name",
+  "phoneExternalEngineConfig": "Container configuration",
   "phoneLxcEngine": "LXC container engine",
   "phoneLxcHint": "Runs the local engine inside a Droidspaces container; requires Droidspaces installed with root. Exclusive with Direct and tawcroot; applies on next start.",
   "phoneLxcRunning": "The engine is running in the container.",

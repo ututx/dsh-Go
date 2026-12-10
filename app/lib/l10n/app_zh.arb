@@ -8590,6 +8590,7 @@
   "phoneExternalEngineSummary": "用 Droidspaces 等外部容器运行本机引擎",
   "phoneExternalEngineHint": "需已安装 Droidspaces 并授予 Root；容器名与启动命令在此配置",
   "phoneExternalEngineName": "容器名",
+  "phoneExternalEngineConfig": "容器配置",
   "phoneLxcEngine": "LXC 容器引擎",
   "phoneLxcHint": "开启后本机引擎运行在 Droidspaces 容器内，需已安装 Droidspaces 并授予 Root；与「直接启动」「tawcroot」三选一，下次启动生效。",
   "phoneLxcRunning": "引擎正在容器内运行。",
