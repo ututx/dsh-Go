@@ -897,10 +897,9 @@ class RuntimeController private constructor(private val app: Context) : DshProce
      */
     @Synchronized private fun startLxcRun(): Boolean {
         val name = lxcName()
-        // A fixed port, not the picked one: the container's NAT forward is
-        // configured once at `start --port=3081:3081`, so the app must dial
-        // that exact host port for its readiness probe to reach the engine.
-        val port = LXC_PORT
+        // The container shares the host network, so the port the engine
+        // listens on inside the container IS the host port the app probes.
+        val port = DshProcess.pickPort()
         // Inside the container the guest runs directly; the proot prefix would
         // fail (no libproot.so there). Fall back to slicing it off when an
         // older manifest carries no lxcArgv.
@@ -1588,8 +1587,6 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         private const val K_TAWC_FAILED = "tawcEngineFailedRuntime"
         private const val K_LXC_ENGINE = "lxcEngine"
         private const val K_LXC_NAME = "lxcContainerName"
-        // Must match the container's NAT forward (start --port=3081:3081).
-        private const val LXC_PORT = 3081
         private const val MAIN_FAILURE_LOG = "failure-normal.log"
         private const val LATEST_FAILURE_LOG = "failure-latest.log"
 
