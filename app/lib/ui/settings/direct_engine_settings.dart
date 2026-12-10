@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/l10n.dart';
 import '../../runtime/runtime_bridge.dart';
 import '../../runtime/runtime_state.dart';
+import '../common/app_dialog.dart';
 import '../common/brief_notice.dart';
 import '../phone/trace/phone_trace_page.dart';
 import '../theme/app_icons.dart';
@@ -138,11 +139,16 @@ class _DirectEngineSettingsState extends ConsumerState<DirectEngineSettings> {
   }
 
   Future<void> _renameLxcContainer() async {
-    final status = ref.read(localRuntimeProvider).status;
-    final text = await showTextPrompt(
+    final bridge = ref.read(runtimeBridgeProvider);
+    final detected = await bridge.listLxcContainers();
+    final chosen = detected.isEmpty
+        ? null
+        : await _pickContainer(detected);
+    final text = chosen ??
+        await showTextPrompt(
       context,
       title: context.l10n.phoneLxcContainerTitle,
-      initial: status.lxcContainerName ?? '',
+      initial: ref.read(localRuntimeProvider).status.lxcContainerName ?? '',
       hint: 'dsh',
       validate: (name) {
         if (name.isEmpty) return context.l10n.phoneLxcContainerNameRequired;
@@ -155,12 +161,21 @@ class _DirectEngineSettingsState extends ConsumerState<DirectEngineSettings> {
     if (text == null || text.trim().isEmpty) return;
     setState(() => _saving = true);
     try {
-      await ref.read(runtimeBridgeProvider).setLxcContainerName(text.trim());
+      await bridge.setLxcContainerName(text.trim());
     } catch (_) {
       if (mounted) showBriefNotice(context, context.l10n.phoneDirectChangeFailed);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  /// A chooser over [containers]; null when cancelled, or the user takes the
+  /// manual field instead. Printed beside the "pick" it stands for.
+  Future<String?> _pickContainer(List<String> containers) async {
+    return showAppDialog<String>(
+      context: context,
+      builder: (_) => _ContainerPicker(containers: containers),
+    );
   }
 
   Future<void> _changeTawc(bool value) async {
@@ -183,5 +198,36 @@ class _DirectEngineSettingsState extends ConsumerState<DirectEngineSettings> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+}
+
+/// Lists the containers this device has, one row per name; picking one
+/// resolves to it. Cancel resolves to null, and the caller falls back to
+/// the manual field.
+class _ContainerPicker extends StatelessWidget {
+  const _ContainerPicker({required this.containers});
+
+  final List<String> containers;
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final name in containers)
+            ListTile(
+              title: Text(name),
+              onTap: () => Navigator.of(context).pop(name),
+            ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(null),
+          child: Text(context.l10n.commonCancel),
+        ),
+      ],
+    );
   }
 }

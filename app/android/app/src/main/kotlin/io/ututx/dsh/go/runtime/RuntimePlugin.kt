@@ -252,6 +252,7 @@ class RuntimePlugin :
                     result.error("container_name_invalid", error.message, null)
                 }
             }
+            "listLxcContainers" -> result.success(controller.lxcContainers())
             "failureLog" -> result.success(controller.failureLog())
             "batteryExempt" -> {
                 val pm = appContext.getSystemService(Context.POWER_SERVICE) as PowerManager

@@ -14,6 +14,7 @@ object DroidspacesEngine {
     const val CLI = "/data/local/Droidspaces/bin/droidspaces"
     const val PACKAGE = "com.droidspaces.app"
     const val DEFAULT_CONTAINER = "dsh"
+    const val WORKSPACE = "/data/local/Droidspaces"
 
     fun quote(value: String): String {
         require('\u0000' !in value && '\n' !in value && '\r' !in value) { "invalid droidspaces argument" }
@@ -30,6 +31,11 @@ object DroidspacesEngine {
             context.packageManager.getPackageInfo(PACKAGE, 0)
             true
         }.getOrDefault(false)
+
+    /** Names of the containers already set up in the workspace, one per subdirectory. */
+    fun listContainers(workspace: String = WORKSPACE): List<String> = runCatching {
+        File(workspace, "Containers").listFiles()?.map { it.name } ?: emptyList()
+    }.getOrDefault(emptyList())
 
     /** One root shell command: `su -c '<quoted args joined by spaces>'`. */
     fun suCommand(args: List<String>): String =

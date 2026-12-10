@@ -299,6 +299,9 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         emitStatus()
     }
 
+    /** The Droidspaces containers this device has set up, for the container picker. */
+    fun lxcContainers(): List<String> = DroidspacesEngine.listContainers()
+
     /** The Droidspaces container the LXC engine runs in; renamed while the engine is stopped. */
     @Synchronized fun setLxcContainerName(name: String) {
         check(process == null && lxcProcess == null && phase !in setOf(
