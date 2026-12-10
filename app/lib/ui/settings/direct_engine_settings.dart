@@ -125,6 +125,14 @@ class _DirectEngineSettingsState extends ConsumerState<DirectEngineSettings> {
           trailing: const Icon(AppIcons.edit, size: 18),
           onTap: _renameLxcContainer,
         ),
+        // A container image without our manifest's dsh layout runs its own
+        // launcher; the app replaces the guest command, keeping its env.
+        SettingsTile(
+          title: l10n.phoneLxcCmdTitle,
+          subtitle: l10n.phoneLxcCmdHint,
+          trailing: const Icon(AppIcons.edit, size: 18),
+          onTap: _renameLxcCmd,
+        ),
       ],
     );
   }
@@ -164,6 +172,29 @@ class _DirectEngineSettingsState extends ConsumerState<DirectEngineSettings> {
     setState(() => _saving = true);
     try {
       await bridge.setLxcContainerName(text.trim());
+    } catch (_) {
+      if (mounted) showBriefNotice(context, context.l10n.phoneDirectChangeFailed);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _renameLxcCmd() async {
+    final text = await showTextPrompt(
+      context,
+      title: context.l10n.phoneLxcCmdTitle,
+      initial: ref.read(localRuntimeProvider).status.lxcLaunchCmd ?? '',
+      caption: context.l10n.phoneLxcCmdHint,
+      confirm: context.l10n.phoneLxcCmdSave,
+      validate: (name) {
+        if (name.isEmpty) return context.l10n.phoneLxcCmdRequired;
+        return null;
+      },
+    );
+    if (text == null) return;
+    setState(() => _saving = true);
+    try {
+      await ref.read(runtimeBridgeProvider).setLxcLaunchCmd(text.trim());
     } catch (_) {
       if (mounted) showBriefNotice(context, context.l10n.phoneDirectChangeFailed);
     } finally {

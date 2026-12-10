@@ -208,6 +208,7 @@ class RuntimeController private constructor(private val app: Context) : DshProce
             "lxcEngineAvailable" to lxc().available,
             "lxcEngineActive" to (lxcProcess != null),
             "lxcContainerName" to lxcName(),
+            "lxcLaunchCmd" to lxcCmd(),
             "currentExecutionMode" to process?.executionMode,
             "launchSelectedMode" to lastLaunch?.selectedMode,
             "launchSpawned" to (lastLaunch?.spawned == true),
@@ -302,6 +303,10 @@ class RuntimeController private constructor(private val app: Context) : DshProce
     /** The Droidspaces containers this device has set up, for the container picker. */
     fun lxcContainers(): List<String> = DroidspacesEngine.listContainers()
 
+    /** A user-made engine command for the container; null falls back to the manifest. */
+    private fun lxcCmd(): String? =
+        prefs.getString(K_LXC_CMD, null)?.takeIf { it.isNotBlank() }
+
     /** The Droidspaces container the LXC engine runs in; renamed while the engine is stopped. */
     @Synchronized fun setLxcContainerName(name: String) {
         check(process == null && lxcProcess == null && phase !in setOf(
@@ -315,6 +320,16 @@ class RuntimeController private constructor(private val app: Context) : DshProce
             it.isLetterOrDigit() || it == '.' || it == '_' || it == '-' || it == ' '
         }) { "invalid container name" }
         prefs.edit().putString(K_LXC_NAME, trimmed).apply()
+        emitStatus()
+    }
+
+    /** The engine command inside the container; empty clears back to the manifest's argv. */
+    @Synchronized fun setLxcLaunchCmd(cmd: String) {
+        check(process == null && lxcProcess == null && phase !in setOf(
+            Phase.STARTING, Phase.RUNNING, Phase.STOPPING, Phase.INSTALLING) && !resetting) {
+            "stop the engine before changing the launch command"
+        }
+        prefs.edit().putString(K_LXC_CMD, cmd.trim()).apply()
         emitStatus()
     }
 
@@ -921,8 +936,18 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         }
         // The proot-only env keys carry placeholders; drop them, keep the app's keys.
         val guestEnv = manifest.launchEnv.filter { !it.value.contains('{') } + pendingEnv
-        val argv = template.flatMap { arg ->
-            if (arg == "{GUEST_ENV}") guestEnv.map { entry -> "${entry.key}=${entry.value}" } else listOf(arg)
+        // The user's command replaces the manifest's dsh line (same env
+        // prefix stays); what the engine launcher looks like inside the
+        // container is the device's own business.
+        val cmd = lxcCmd()
+        val argv = if (cmd != null) {
+            val sh = template.indexOf("/bin/sh")
+            check(sh > 0) { "manifest guest argv has no /bin/sh to replace" }
+            template.take(sh) + listOf("/bin/sh", "-c", cmd)
+        } else {
+            template.flatMap { arg ->
+                if (arg == "{GUEST_ENV}") guestEnv.map { entry -> "${entry.key}=${entry.value}" } else listOf(arg)
+            }
         }.map {
             it.replace("{ROOTFS}", "/").replace("{TMP}", "/tmp").replace("{PORT}", port.toString())
         }
@@ -1605,6 +1630,7 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         private const val K_TAWC_FAILED = "tawcEngineFailedRuntime"
         private const val K_LXC_ENGINE = "lxcEngine"
         private const val K_LXC_NAME = "lxcContainerName"
+        private const val K_LXC_CMD = "lxcLaunchCmd"
         private const val MAIN_FAILURE_LOG = "failure-normal.log"
         private const val LATEST_FAILURE_LOG = "failure-latest.log"
 

@@ -253,6 +253,14 @@ class RuntimePlugin :
                 }
             }
             "listLxcContainers" -> result.success(controller.lxcContainers())
+            "setLxcLaunchCmd" -> {
+                try {
+                    controller.setLxcLaunchCmd(call.argument<String>("cmd") ?: "")
+                    result.success(null)
+                } catch (error: IllegalStateException) {
+                    result.error("container_name_invalid", error.message, null)
+                }
+            }
             "failureLog" -> result.success(controller.failureLog())
             "batteryExempt" -> {
                 val pm = appContext.getSystemService(Context.POWER_SERVICE) as PowerManager

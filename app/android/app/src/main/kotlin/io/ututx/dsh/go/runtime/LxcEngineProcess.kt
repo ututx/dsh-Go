@@ -2,6 +2,7 @@ package io.ututx.dsh.go.runtime
 
 import android.content.Context
 import java.io.BufferedReader
+import java.io.File
 import java.io.InputStreamReader
 import java.net.Socket
 import kotlin.concurrent.thread
@@ -33,10 +34,12 @@ class LxcEngineProcess(
         check(process == null) { "already started" }
         // The container name may contain spaces; a root shell re-splits
         // quoted args, so the whole run command goes through a script file
-        // the su call only needs to point `sh` at.
+        // the su call only needs to point `sh` at. Quoting is safe here:
+        // /system/bin/sh parses the quoted words itself.
         val script = File(context.cacheDir, "lxc-run.sh")
         script.writeText(
-            "#!/system/bin/sh\nexec " + DroidspacesEngine.runArgs(container, runCommand).joinToString(" "),
+            "#!/system/bin/sh\nexec " +
+                DroidspacesEngine.runArgs(container, runCommand).joinToString(" ", transform = DroidspacesEngine::quote),
         )
         script.setExecutable(true)
         val command = "su -c /system/bin/sh ${script.absolutePath}"
@@ -63,7 +66,12 @@ class LxcEngineProcess(
     fun stopContainer() {
         stopping = true
         runCatching {
-            val output = ProcessBuilder(DroidspacesEngine.stopArgs(container))
+            val script = File(context.cacheDir, "lxc-stop.sh")
+            script.writeText(
+                "#!/system/bin/sh\nexec " + DroidspacesEngine.stopArgs(container).joinToString(" "),
+            )
+            script.setExecutable(true)
+            val output = ProcessBuilder(listOf("su", "-c", "/system/bin/sh ${script.absolutePath}"))
                 .start().inputStream.bufferedReader().use { it.readText() }
             onLog("[dsh-app] lxc engine: container stopped", "system", output)
         }

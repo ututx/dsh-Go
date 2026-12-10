@@ -206,6 +206,7 @@ class RuntimeStatus {
     this.lxcEngineAvailable = false,
     this.lxcEngineActive = false,
     this.lxcContainerName,
+    this.lxcLaunchCmd,
     this.tawcRecoveryAvailable = false,
     this.currentExecutionMode,
     this.launchSelectedMode,
@@ -296,6 +297,7 @@ class RuntimeStatus {
   final bool lxcEngineAvailable;
   final bool lxcEngineActive;
   final String? lxcContainerName;
+  final String? lxcLaunchCmd;
 
   /// Android can offer the opt-in launcher for the most recent PRoot failure.
   final bool tawcRecoveryAvailable;
@@ -343,6 +345,7 @@ class RuntimeStatus {
     'lxcEngineAvailable': lxcEngineAvailable,
     'lxcEngineActive': lxcEngineActive,
     'lxcContainerName': lxcContainerName,
+    'lxcLaunchCmd': lxcLaunchCmd,
     'currentExecutionMode': currentExecutionMode,
     'launchSelectedMode': launchSelectedMode,
     'launchSpawned': launchSpawned,
@@ -405,6 +408,7 @@ class RuntimeStatus {
     lxcEngineAvailable: map['lxcEngineAvailable'] == true,
     lxcEngineActive: map['lxcEngineActive'] == true,
     lxcContainerName: map['lxcContainerName'] as String?,
+    lxcLaunchCmd: map['lxcLaunchCmd'] as String?,
     tawcRecoveryAvailable: map['tawcRecoveryAvailable'] == true,
     currentExecutionMode: map['currentExecutionMode'] as String?,
     launchSelectedMode: map['launchSelectedMode'] as String?,
@@ -759,6 +763,8 @@ class RuntimeBridge {
       _methods.invokeMethod<void>('setLxcContainerName', {'name': name});
   Future<List<String>> listLxcContainers() async =>
       (await _methods.invokeMethod<List<String>>('listLxcContainers')) ?? const [];
+  Future<void> setLxcLaunchCmd(String cmd) =>
+      _methods.invokeMethod<void>('setLxcLaunchCmd', {'cmd': cmd});
 
   /// Output around the last failure, tokens masked.
   Future<List<String>> failureLog() async => (await _methods.invokeListMethod<String>('failureLog')) ?? const [];
