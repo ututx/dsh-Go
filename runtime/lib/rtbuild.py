@@ -1768,6 +1768,9 @@ def launch_template():
         "echo $$ > /tmp/dsh-web.pid; exec /usr/local/bin/dsh web --patch " + DSH_WEB_PATCH
         + " --host 127.0.0.1 --port {PORT} --no-open",
     ]
+    # The same command without the proot prefix: inside a Droidspaces container
+    # (the LXC engine host) the guest runs directly; the container IS the rootfs.
+    lxc_argv = argv[argv.index("/usr/bin/env"):]
     env = {
         "PROOT_LOADER": "{NATIVE_LIB_DIR}/libproot-loader.so",
         "PROOT_TMP_DIR": "{TMP}",
@@ -1776,6 +1779,7 @@ def launch_template():
     }
     return {
         "argv": argv,
+        "lxcArgv": lxc_argv,
         "env": env,
         "placeholders": {
             "{NATIVE_LIB_DIR}": "applicationInfo.nativeLibraryDir (libs must be extracted: useLegacyPackaging=true)",

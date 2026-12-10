@@ -23,6 +23,9 @@ data class RuntimeManifest(
     val nodeVersion: String,
     /** proot argv template; placeholders are expanded by [LaunchSpec]. */
     val launchArgv: List<String>,
+    /** The same guest command without the proot prefix: what the LXC engine runs
+     * inside the Droidspaces container, where the container IS the rootfs. */
+    val launchLxcArgv: List<String>,
     val launchEnv: Map<String, String>,
     val raw: JSONObject,
 ) {
@@ -69,6 +72,8 @@ data class RuntimeManifest(
             val launch = json.optJSONObject("launch") ?: JSONObject()
             val argvJson = launch.optJSONArray("argv")
             val argv = if (argvJson != null) List(argvJson.length()) { argvJson.getString(it) } else emptyList()
+            val lxcArgvJson = launch.optJSONArray("lxcArgv")
+            val lxcArgv = if (lxcArgvJson != null) List(lxcArgvJson.length()) { lxcArgvJson.getString(it) } else emptyList()
             val envJson = launch.optJSONObject("env") ?: JSONObject()
             val env = envJson.keys().asSequence().associateWith { envJson.getString(it) }
             return RuntimeManifest(
@@ -78,6 +83,7 @@ data class RuntimeManifest(
                 dshVersion = json.optString("dshVersion"),
                 nodeVersion = json.optString("nodeVersion"),
                 launchArgv = argv,
+                launchLxcArgv = lxcArgv,
                 launchEnv = env,
                 raw = json,
             )

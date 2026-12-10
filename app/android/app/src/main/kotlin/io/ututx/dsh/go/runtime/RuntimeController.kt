@@ -897,17 +897,23 @@ class RuntimeController private constructor(private val app: Context) : DshProce
      */
     @Synchronized private fun startLxcRun(): Boolean {
         val name = lxcName()
-        val port = DshProcess.pickPort()
-        val argv = manifest.launchArgv.map {
-            it
-                .replace("{ROOTFS}", "/")
-                .replace("{TMP}", "/tmp")
-                .replace("{PORT}", port.toString())
+        // A fixed port, not the picked one: the container's NAT forward is
+        // configured once at `start --port=3081:3081`, so the app must dial
+        // that exact host port for its readiness probe to reach the engine.
+        val port = LXC_PORT
+        // Inside the container the guest runs directly; the proot prefix would
+        // fail (no libproot.so there). Fall back to slicing it off when an
+        // older manifest carries no lxcArgv.
+        val argv = if (manifest.launchLxcArgv.isNotEmpty()) manifest.launchLxcArgv
+        else manifest.launchArgv.map {
+            it.replace("{ROOTFS}", "/").replace("{TMP}", "/tmp").replace("{PORT}", port.toString())
+        }.let { list ->
+            val first = list.indexOf("/usr/bin/env")
+            if (first < 0) list else list.drop(first)
         }
         check(argv.isNotEmpty()) { "runtime manifest has no launch.argv" }
-        // The container's /opt/dsh carries its own dsh-web.patch.yml for phone control when
-        // provisioned in Droidspaces; the app's PRoot rootfs overlays are not shared with it.
-        log("[dsh-app] lxc engine: phone control uses the container's own patch files", "system")
+        // The container's /opt/dsh carries its own dsh-web.patch.yml for phone control
+        // when provisioned in Droidspaces; the app's PRoot rootfs overlays are not shared with it.
         baseUrl = null
         token = null
         error = null
@@ -916,16 +922,26 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         synchronized(runTail) { runTail.clear() }
         setPhase(Phase.STARTING)
         timeline.requested()
-        lxcProcess = LxcEngineProcess(
-            app,
-            onLog = { line, stream, storageLine -> onLog(line, stream, storageLine) },
-            onReady = { baseUrl, token -> lxcReady(baseUrl, token) },
-            onExit = { code, expected -> lxcExit(code, expected) },
-            cli = DroidspacesEngine.CLI,
-            container = name,
-            port = port,
-            runCommand = argv,
-        )
+        try {
+            lxcProcess = LxcEngineProcess(
+                app,
+                onLog = { line, stream, storageLine -> onLog(line, stream, storageLine) },
+                onReady = { baseUrl, token -> lxcReady(baseUrl, token) },
+                onExit = { code, expected -> lxcExit(code, expected) },
+                cli = DroidspacesEngine.CLI,
+                container = name,
+                port = port,
+                runCommand = argv.map {
+                    it.replace("{ROOTFS}", "/").replace("{TMP}", "/tmp").replace("{PORT}", port.toString())
+                },
+            )
+        } catch (e: Exception) {
+            // A root shell that cannot spawn must fail the start cleanly; an
+            // uncaught throw here would kill the service (and the app) instead.
+            log("[dsh-app] lxc engine launch failed: ${e.javaClass.simpleName}: ${e.message}", "system")
+            publishStartupFailure(e.message ?: e.javaClass.simpleName, ownerReleased = true)
+            return false
+        }
         log("[dsh-app] launch method: lxc (droidspaces container $name)", "system")
         lxcProcess?.start()
         return true
@@ -1572,6 +1588,8 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         private const val K_TAWC_FAILED = "tawcEngineFailedRuntime"
         private const val K_LXC_ENGINE = "lxcEngine"
         private const val K_LXC_NAME = "lxcContainerName"
+        // Must match the container's NAT forward (start --port=3081:3081).
+        private const val LXC_PORT = 3081
         private const val MAIN_FAILURE_LOG = "failure-normal.log"
         private const val LATEST_FAILURE_LOG = "failure-latest.log"
 
