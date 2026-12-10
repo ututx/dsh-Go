@@ -31,7 +31,15 @@ class LxcEngineProcess(
 
     fun start() {
         check(process == null) { "already started" }
-        val command = DroidspacesEngine.suCommand(DroidspacesEngine.runArgs(container, runCommand))
+        // The container name may contain spaces; a root shell re-splits
+        // quoted args, so the whole run command goes through a script file
+        // the su call only needs to point `sh` at.
+        val script = File(context.cacheDir, "lxc-run.sh")
+        script.writeText(
+            "#!/system/bin/sh\nexec " + DroidspacesEngine.runArgs(container, runCommand).joinToString(" "),
+        )
+        script.setExecutable(true)
+        val command = "su -c /system/bin/sh ${script.absolutePath}"
         onLog("[dsh-app] lxc engine: $command", "system", command)
         process = ProcessBuilder(listOf("su", "-c", command))
             .directory(context.filesDir)

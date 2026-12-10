@@ -912,12 +912,19 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         // Inside the container the guest runs directly; the proot prefix would
         // fail (no libproot.so there). Fall back to slicing it off when an
         // older manifest carries no lxcArgv.
-        val argv = if (manifest.launchLxcArgv.isNotEmpty()) manifest.launchLxcArgv
+        val template = if (manifest.launchLxcArgv.isNotEmpty()) manifest.launchLxcArgv
         else manifest.launchArgv.map {
             it.replace("{ROOTFS}", "/").replace("{TMP}", "/tmp").replace("{PORT}", port.toString())
         }.let { list ->
             val first = list.indexOf("/usr/bin/env")
             if (first < 0) list else list.drop(first)
+        }
+        // The proot-only env keys carry placeholders; drop them, keep the app's keys.
+        val guestEnv = manifest.launchEnv.filter { !it.value.contains('{') } + pendingEnv
+        val argv = template.flatMap { arg ->
+            if (arg == "{GUEST_ENV}") guestEnv.map { entry -> "${entry.key}=${entry.value}" } else listOf(arg)
+        }.map {
+            it.replace("{ROOTFS}", "/").replace("{TMP}", "/tmp").replace("{PORT}", port.toString())
         }
         check(argv.isNotEmpty()) { "runtime manifest has no launch.argv" }
         // The container's /opt/dsh carries its own dsh-web.patch.yml for phone control
