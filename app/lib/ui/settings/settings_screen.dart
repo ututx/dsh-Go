@@ -98,6 +98,8 @@ class SettingsScreen extends ConsumerWidget {
     final runtime = ref.watch(localRuntimeProvider);
     final engine = EngineStatusView.of(runtime, external: false);
     final engineLabel = engine.label;
+    // The external row's own phase: hostPhase narrows the shared phase to it.
+    final externalEngine = EngineStatusView.of(runtime, external: true);
     final colors = DshColors.of(context);
     final notifier = ref.read(settingsProvider.notifier);
     final android = ref.watch(androidSystemFeaturesProvider);
@@ -299,7 +301,12 @@ class SettingsScreen extends ConsumerWidget {
               icon: AppIcons.engine,
               tint: SettingsHues.hosts,
               spot: SettingsIndex.entry(SettingsPageId.externalContainer),
-              value: const SizedBox.shrink(),
+              // This row describes the external host; while the internal engine
+              // runs, the container one is by definition stopped.
+              value: StatusChip(
+                tone: externalEngine.tone,
+                label: externalEngine.label,
+              ),
               onTap: () => _push(context, const ExternalEngineSettings()),
             ),
             SettingsTile(
