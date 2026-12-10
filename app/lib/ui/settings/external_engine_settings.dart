@@ -10,7 +10,6 @@ import '../../state/settings_state.dart';
 import '../common/app_dialog.dart';
 import '../common/brief_notice.dart';
 import '../common/page_hero.dart';
-import '../engine/engine_screen.dart' show EngineActions, engineDetail;
 import '../engine/log_view.dart';
 import '../shell/page_frame.dart';
 import '../theme/app_icons.dart';
@@ -19,10 +18,9 @@ import 'background_guide_page.dart';
 import 'diagnostics_page.dart';
 import 'settings_widgets.dart';
 
-/// The engine in an external container (Droidspaces): manage it like the
-/// internal container, and configure which container it runs in. The engine
-/// host choice is the LXC switch; the rest of the page mirrors the engine
-/// management the internal container page offers.
+/// The engine in an external container (Droidspaces). Self-contained: own
+/// actions and status chrome; no dependency on the internal container's
+/// engine screen. Configured by container name and launch command.
 class ExternalEngineSettings extends ConsumerStatefulWidget {
   const ExternalEngineSettings({super.key});
 
@@ -32,6 +30,7 @@ class ExternalEngineSettings extends ConsumerStatefulWidget {
 
 class _ExternalEngineSettingsState extends ConsumerState<ExternalEngineSettings> {
   bool _saving = false;
+  bool _busy = false;
 
   @override
   Widget build(BuildContext context) {
@@ -39,17 +38,19 @@ class _ExternalEngineSettingsState extends ConsumerState<ExternalEngineSettings>
     final status = runtime.status;
     final l10n = context.l10n;
     final stopped = !status.phase.isBusy && status.phase != RuntimePhase.running;
+    final running = status.phase == RuntimePhase.running;
     // The Droidspaces backend must exist; the engine then runs in the container.
     final available = status.lxcEngineAvailable;
     final enabled =
         runtime.loaded && stopped && !_saving && (available || status.lxcEngineEnabled);
-    final hint = !available
+    final hostOn = status.lxcEngineEnabled;
+    final hostHint = !available
         ? l10n.phoneLxcNeedsDroidspaces
         : !stopped
         ? l10n.phoneDirectStopFirst
         : status.inSafeMode
         ? l10n.phoneDirectSafeHint
-        : status.lxcEngineEnabled
+        : hostOn
         ? l10n.phoneLxcRunning
         : l10n.phoneLxcHint;
     final logHeight = (MediaQuery.sizeOf(context).height * 0.42).clamp(260.0, 520.0);
@@ -59,22 +60,36 @@ class _ExternalEngineSettingsState extends ConsumerState<ExternalEngineSettings>
       hero: PageHero(
         leading: const Icon(AppIcons.engine, size: 26),
         title: l10n.phoneExternalEngineTitle,
-        subtitle: Text(engineDetail(status)),
+        subtitle: Text(
+          running
+              ? l10n.phoneLxcRunning
+              : (status.error?.isNotEmpty == true ? status.error! : hostOn
+                  ? l10n.phoneLxcHint
+                  : l10n.phoneLxcNeedsDroidspaces),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
       ),
       slivers: [
         SliverList.list(
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-              child: EngineActions(phase: status.phase),
+              child: _Actions(
+                phase: status.phase,
+                busy: _busy,
+                onStart: _start,
+                onStop: _stop,
+                onRestart: _restart,
+              ),
             ),
             SettingsSection(
               title: l10n.phoneExternalEngineConfig,
               children: [
                 SettingsSwitchTile(
                   title: l10n.phoneLxcEngine,
-                  subtitle: hint,
-                  value: status.lxcEngineEnabled,
+                  subtitle: hostHint,
+                  value: hostOn,
                   onChanged: enabled ? _changeLxc : null,
                 ),
                 // The container setup lives in Droidspaces; the engine must
@@ -82,8 +97,8 @@ class _ExternalEngineSettingsState extends ConsumerState<ExternalEngineSettings>
                 SettingsTile(
                   title: l10n.phoneLxcContainerTitle,
                   subtitle: status.lxcContainerName?.isNotEmpty == true
-                      ? status.lxcContainerName
-                      : l10n.phoneLxcContainerHint,
+                    ? status.lxcContainerName
+                    : l10n.phoneLxcContainerHint,
                   trailing: const Icon(AppIcons.edit, size: 18),
                   onTap: _renameLxcContainer,
                 ),
@@ -103,7 +118,6 @@ class _ExternalEngineSettingsState extends ConsumerState<ExternalEngineSettings>
               children: [
                 SettingsSwitchTile(
                   title: l10n.phoneEngineAutoStart,
-                  
                   value: ref.watch(settingsProvider).autoStartLocal,
                   onChanged: stopped
                       ? (v) => unawaited(
@@ -133,9 +147,7 @@ class _ExternalEngineSettingsState extends ConsumerState<ExternalEngineSettings>
                   ),
                 ),
                 SettingsTile(
-                  title: l10n.phoneEngineDiagnosticsHint.isNotEmpty
-                    ? l10n.diagnosticsForAi
-                    : l10n.phoneEngineDiagnosticsHint,
+                  title: l10n.diagnosticsForAi,
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(builder: (_) => const DiagnosticsPage()),
                   ),
@@ -146,6 +158,60 @@ class _ExternalEngineSettingsState extends ConsumerState<ExternalEngineSettings>
         ),
       ],
     );
+  }
+
+  Future<void> _start() async {
+    setState(() => _busy = true);
+    try {
+      await ref.read(runtimeBridgeProvider).start();
+    } catch (_) {
+      if (mounted) showBriefNotice(context, context.l10n.phoneDirectChangeFailed);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _stop() async {
+    final ok = await showAppDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text(context.l10n.phoneEngineStopTitle),
+        content: Text(context.l10n.phoneEngineStopBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(context.l10n.commonCancel),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: DshColors.of(context).danger,
+              foregroundColor: DshColors.of(context).onDanger,
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(context.l10n.commonStop),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    setState(() => _busy = true);
+    try {
+      await ref.read(runtimeBridgeProvider).stop();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _restart() async {
+    setState(() => _busy = true);
+    try {
+      await ref.read(runtimeBridgeProvider).stop();
+      await ref.read(runtimeBridgeProvider).start();
+    } catch (_) {
+      if (mounted) showBriefNotice(context, context.l10n.phoneDirectChangeFailed);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _changeLxc(bool value) async {
@@ -214,6 +280,107 @@ class _ExternalEngineSettingsState extends ConsumerState<ExternalEngineSettings>
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+}
+
+/// 启动 · 停止 · 重启: three equal capsules, the external container's own
+/// engine controls (no shared engine-screen widgets).
+class _Actions extends StatelessWidget {
+  const _Actions({
+    super.key,
+    required this.phase,
+    required this.busy,
+    required this.onStart,
+    required this.onStop,
+    required this.onRestart,
+  });
+
+  final RuntimePhase phase;
+  final bool busy;
+  final Future<void> Function() onStart;
+  final Future<void> Function() onStop;
+  final Future<void> Function() onRestart;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final down = phase == RuntimePhase.installed || phase == RuntimePhase.error;
+    final running = phase == RuntimePhase.running;
+    return Row(
+      children: [
+        Expanded(
+          child: _Capsule(
+            icon: AppIcons.play,
+            label: phase == RuntimePhase.error ? l10n.phoneEngineStartAgain : l10n.phoneEngineStart,
+            busy: busy,
+            primary: down,
+            onTap: down ? onStart : null,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _Capsule(
+            icon: AppIcons.stop,
+            label: l10n.commonStop,
+            busy: busy,
+            onTap: running ? onStop : null,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _Capsule(
+            icon: AppIcons.restart,
+            label: l10n.phoneEngineRestart,
+            busy: busy,
+            onTap: down && !running ? onRestart : null,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Capsule extends StatelessWidget {
+  const _Capsule({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.busy,
+    this.primary = false,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool busy;
+  final bool primary;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = DshColors.of(context);
+    return SizedBox(
+      height: 44,
+      child: Material(
+        color: onTap == null ? colors.surfaceAlt : (primary ? colors.primary : colors.surfaceAlt),
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          onTap: busy ? null : onTap,
+          borderRadius: BorderRadius.circular(10),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 16, color: onTap == null ? colors.textDisabled : (primary ? colors.onPrimary : colors.text)),
+                const SizedBox(width: 6),
+                Flexible(child: Text(label, overflow: TextOverflow.ellipsis, style: TextStyle(color: onTap == null ? colors.textDisabled : (primary ? colors.onPrimary : colors.text)))),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

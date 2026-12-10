@@ -32,9 +32,14 @@ object DroidspacesEngine {
             true
         }.getOrDefault(false)
 
-    /** Names of the containers already set up in the workspace, one per subdirectory. */
+    /** Names of the containers already set up in the workspace. The app's own
+     * file read cannot see the root-only workspace, so the root shell lists it. */
     fun listContainers(workspace: String = WORKSPACE): List<String> = runCatching {
-        File(workspace, "Containers").listFiles()?.map { it.name } ?: emptyList()
+        val path = quote(File(workspace, "Containers").absolutePath)
+        val p = ProcessBuilder("su", "-c", "ls $path").redirectErrorStream(true).start()
+        val text = p.inputStream.bufferedReader().readText()
+        p.waitFor()
+        text.lineSequence().filter { it.isNotBlank() }.toList()
     }.getOrDefault(emptyList())
 
     /** One root shell command: `su -c '<quoted args joined by spaces>'`. */
