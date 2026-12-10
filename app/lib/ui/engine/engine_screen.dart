@@ -44,9 +44,9 @@ String shortRuntimeVersion(String? v) {
 }
 
 /// One line under the engine's name: what it is doing right now.
-String engineDetail(RuntimeStatus status) {
+String engineDetail(RuntimeStatus status, {RuntimePhase? phase}) {
   if (status.rootMaintenanceEnabled) return appL10n.fileSharingEngineLocked;
-  return switch (status.phase) {
+  return switch (phase ?? status.phase) {
     RuntimePhase.running =>
       status.inSafeMode
           ? appL10n.phoneEngineSafeAt(Uri.tryParse(status.baseUrl ?? '')?.authority ?? appL10n.commonThisPhone)
@@ -98,9 +98,10 @@ class EngineScreen extends ConsumerWidget {
     final error = status.phase == RuntimePhase.error;
     // Nothing on this phone yet: no log to show, nothing to reset.
     final missing = status.runtimeMissing;
-    // This page manages the internal host only: while the external container
-    // engine runs, the internal engine is by definition stopped.
-    final externalRunning = status.lxcEngineEnabled && status.phase == RuntimePhase.running;
+    // This page manages the internal host only: its own phase, whatever the
+    // external container is doing. hostPhase narrows the shared phase to it.
+    final internalPhase = hostPhase(status, external: false);
+    final externalRunning = hostPhase(status, external: true) == RuntimePhase.running;
 
     return AppPage(
       title: l10n.phoneEngineTitle,
@@ -108,7 +109,7 @@ class EngineScreen extends ConsumerWidget {
         GlassIconButton(
           icon: AppIcons.webApp,
           tooltip: l10n.commonWeb,
-          onPressed: status.phase == RuntimePhase.running ? () => _push(context, const LocalWebScreen()) : null,
+          onPressed: internalPhase == RuntimePhase.running ? () => _push(context, const LocalWebScreen()) : null,
         ),
       ],
       hero: PageHero(
@@ -119,8 +120,8 @@ class EngineScreen extends ConsumerWidget {
           layoutBuilder: (current, previous) =>
               Stack(alignment: Alignment.centerLeft, children: [...previous, ?current]),
           child: Text(
-            externalRunning ? l10n.phoneEngineExternalRunning : engineDetail(status),
-            key: ValueKey(externalRunning ? l10n.phoneEngineExternalRunning : engineDetail(status)),
+            externalRunning ? l10n.phoneEngineExternalRunning : engineDetail(status, phase: internalPhase),
+            key: ValueKey(externalRunning ? l10n.phoneEngineExternalRunning : engineDetail(status, phase: internalPhase)),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: error ? TextStyle(color: colors.danger) : null,
@@ -139,7 +140,7 @@ class EngineScreen extends ConsumerWidget {
             if (!failureCard)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                child: EngineActions(phase: status.phase),
+                child: EngineActions(phase: internalPhase),
               ),
             // iOS gives each run a new Environment, so only HarmonyOS has this limit.
             if (ref.watch(operatingSystemProvider) == 'ohos' && !missing)

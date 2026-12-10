@@ -96,13 +96,8 @@ class SettingsScreen extends ConsumerWidget {
     final l10n = context.l10n;
     final settings = ref.watch(settingsProvider);
     final runtime = ref.watch(localRuntimeProvider);
-    final engine = EngineStatusView.of(runtime);
-    // This row's chip describes the internal host; while the external
-    // container engine runs, the internal one is by definition stopped.
-    final engineLabel = runtime.status.lxcEngineEnabled &&
-            engine.label == l10n.commonRunning
-        ? l10n.phoneEngineExternalRunning
-        : engine.label;
+    final engine = EngineStatusView.of(runtime, external: false);
+    final engineLabel = engine.label;
     final colors = DshColors.of(context);
     final notifier = ref.read(settingsProvider.notifier);
     final android = ref.watch(androidSystemFeaturesProvider);

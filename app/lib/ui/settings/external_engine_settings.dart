@@ -11,6 +11,7 @@ import '../../runtime/runtime_state.dart';
 import '../common/app_dialog.dart';
 import '../common/brief_notice.dart';
 import '../common/page_hero.dart';
+import '../engine/engine_status.dart';
 import '../engine/log_view.dart';
 import '../shell/page_frame.dart';
 import '../theme/app_icons.dart';
@@ -39,8 +40,11 @@ class _ExternalEngineSettingsState extends ConsumerState<ExternalEngineSettings>
     final runtime = ref.watch(localRuntimeProvider);
     final status = runtime.status;
     final l10n = context.l10n;
-    final stopped = !status.phase.isBusy && status.phase != RuntimePhase.running;
-    final running = status.phase == RuntimePhase.running;
+    // This page manages the external host only: its own phase, whatever the
+    // internal engine is doing; hostPhase narrows the shared phase to it.
+    final externalPhase = hostPhase(status, external: true);
+    final stopped = !externalPhase.isBusy && externalPhase != RuntimePhase.running;
+    final running = externalPhase == RuntimePhase.running;
     // The Droidspaces backend must exist; the engine then runs in the container.
     final available = status.lxcEngineAvailable;
     final enabled =
@@ -63,15 +67,13 @@ class _ExternalEngineSettingsState extends ConsumerState<ExternalEngineSettings>
         leading: const Icon(AppIcons.engine, size: 26),
         title: l10n.phoneExternalEngineTitle,
         subtitle: Text(
-          !running
-              ? (status.error?.isNotEmpty == true
+          running && hostOn
+              ? l10n.phoneLxcRunning
+              : (status.error?.isNotEmpty == true
                   ? status.error!
                   : hostOn
                       ? l10n.phoneLxcHint
-                      : l10n.phoneLxcNeedsDroidspaces)
-              : hostOn
-              ? l10n.phoneLxcRunning
-              : l10n.phoneEngineInternalRunning,
+                      : l10n.phoneLxcNeedsDroidspaces),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
@@ -82,7 +84,7 @@ class _ExternalEngineSettingsState extends ConsumerState<ExternalEngineSettings>
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
               child: _Actions(
-                phase: status.phase,
+                phase: externalPhase,
                 busy: _busy,
                 onStart: _start,
                 onStop: _stop,
