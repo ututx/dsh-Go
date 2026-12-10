@@ -757,8 +757,8 @@ class RuntimeBridge {
   Future<void> setLxcEngine(bool enabled) => _methods.invokeMethod<void>('setLxcEngine', {'enabled': enabled});
   Future<void> setLxcContainerName(String name) =>
       _methods.invokeMethod<void>('setLxcContainerName', {'name': name});
-  Future<List<String>> listLxcContainers() =>
-      _methods.invokeMethod<List<String>>('listLxcContainers');
+  Future<List<String>> listLxcContainers() async =>
+      (await _methods.invokeMethod<List<String>>('listLxcContainers')) ?? const [];
 
   /// Output around the last failure, tokens masked.
   Future<List<String>> failureLog() async => (await _methods.invokeListMethod<String>('failureLog')) ?? const [];
