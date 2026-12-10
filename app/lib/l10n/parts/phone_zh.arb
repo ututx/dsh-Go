@@ -23,6 +23,7 @@
   "phoneEngineLogs": "日志",
   "phoneEngineAutoStart": "打开 App 时自动启动",
   "phoneEngineExternalRunning": "外部容器引擎运行中",
+  "phoneEngineInternalRunning": "内部容器引擎运行中",
   "phoneEngineHostSwitchHint": "另一台引擎宿主运行中，启动本页引擎需先停止它。",
   "phoneAutoStartExternalHint": "外部容器的自动启动，与内部容器各自独立。",
   "phoneEngineKeepAlive": "后台运行",

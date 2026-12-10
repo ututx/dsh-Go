@@ -63,11 +63,15 @@ class _ExternalEngineSettingsState extends ConsumerState<ExternalEngineSettings>
         leading: const Icon(AppIcons.engine, size: 26),
         title: l10n.phoneExternalEngineTitle,
         subtitle: Text(
-          running
+          !running
+              ? (status.error?.isNotEmpty == true
+                  ? status.error!
+                  : hostOn
+                      ? l10n.phoneLxcHint
+                      : l10n.phoneLxcNeedsDroidspaces)
+              : hostOn
               ? l10n.phoneLxcRunning
-              : (status.error?.isNotEmpty == true ? status.error! : hostOn
-                  ? l10n.phoneLxcHint
-                  : l10n.phoneLxcNeedsDroidspaces),
+              : l10n.phoneEngineInternalRunning,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
