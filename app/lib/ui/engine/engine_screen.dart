@@ -98,6 +98,9 @@ class EngineScreen extends ConsumerWidget {
     final error = status.phase == RuntimePhase.error;
     // Nothing on this phone yet: no log to show, nothing to reset.
     final missing = status.runtimeMissing;
+    // This page manages the internal host only: while the external container
+    // engine runs, the internal engine is by definition stopped.
+    final externalRunning = status.lxcEngineEnabled && status.phase == RuntimePhase.running;
 
     return AppPage(
       title: l10n.phoneEngineTitle,
@@ -116,8 +119,8 @@ class EngineScreen extends ConsumerWidget {
           layoutBuilder: (current, previous) =>
               Stack(alignment: Alignment.centerLeft, children: [...previous, ?current]),
           child: Text(
-            engineDetail(status),
-            key: ValueKey(engineDetail(status)),
+            externalRunning ? l10n.phoneEngineExternalRunning : engineDetail(status),
+            key: ValueKey(externalRunning ? l10n.phoneEngineExternalRunning : engineDetail(status)),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: error ? TextStyle(color: colors.danger) : null,

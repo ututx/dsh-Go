@@ -311,6 +311,9 @@ class _Actions extends StatelessWidget {
   Widget build(BuildContext context) {
     final down = phase == RuntimePhase.installed || phase == RuntimePhase.error;
     final running = phase == RuntimePhase.running;
+    // On this page phase==running with the LXC switch off means the internal
+    // host's engine is running; starting a second engine must be refused.
+    final otherHost = phase == RuntimePhase.running;
     return Row(
       children: [
         Expanded(
@@ -319,7 +322,7 @@ class _Actions extends StatelessWidget {
             label: phase == RuntimePhase.error ? context.l10n.phoneEngineStartAgain : context.l10n.phoneEngineStart,
             busy: busy,
             primary: down,
-            onTap: down ? onStart : null,
+            onTap: down && !otherHost ? onStart : null,
           ),
         ),
         const SizedBox(width: gap),
@@ -337,7 +340,7 @@ class _Actions extends StatelessWidget {
             icon: AppIcons.restart,
             label: context.l10n.phoneEngineRestart,
             busy: busy,
-            onTap: down && !running ? onRestart : null,
+            onTap: down && !otherHost ? onRestart : null,
           ),
         ),
       ],
