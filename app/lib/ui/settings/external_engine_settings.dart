@@ -359,8 +359,8 @@ class _Actions extends StatelessWidget {
             icon: AppIcons.restart,
             label: context.l10n.phoneEngineRestart,
             busy: busy,
-            // Restart serves both stopped and running engines (stop + start).
-            onTap: (down || running) ? onRestart : null,
+            // Same as the internal page: a restart needs the engine stopped first.
+            onTap: down && !running ? onRestart : null,
           ),
         ),
       ],
