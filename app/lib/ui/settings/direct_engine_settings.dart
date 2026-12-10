@@ -138,15 +138,16 @@ class _DirectEngineSettingsState extends ConsumerState<DirectEngineSettings> {
   }
 
   Future<void> _renameLxcContainer() async {
+    final status = ref.read(localRuntimeProvider).status;
     final text = await showTextPrompt(
       context,
-      title: l10n.phoneLxcContainerTitle,
+      title: context.l10n.phoneLxcContainerTitle,
       initial: status.lxcContainerName ?? '',
       hint: 'dsh',
       validate: (name) {
-        if (name.isEmpty) return l10n.phoneLxcContainerNameRequired;
+        if (name.isEmpty) return context.l10n.phoneLxcContainerNameRequired;
         if (!RegExp(r'^[A-Za-z0-9._\- ]+$').hasMatch(name)) {
-          return l10n.phoneLxcContainerNameInvalid;
+          return context.l10n.phoneLxcContainerNameInvalid;
         }
         return null;
       },
