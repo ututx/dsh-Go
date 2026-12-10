@@ -97,6 +97,12 @@ class SettingsScreen extends ConsumerWidget {
     final settings = ref.watch(settingsProvider);
     final runtime = ref.watch(localRuntimeProvider);
     final engine = EngineStatusView.of(runtime);
+    // This row's chip describes the internal host; while the external
+    // container engine runs, the internal one is by definition stopped.
+    final engineLabel = runtime.status.lxcEngineEnabled &&
+            engine.label == l10n.commonRunning
+        ? l10n.phoneEngineExternalRunning
+        : engine.label;
     final colors = DshColors.of(context);
     final notifier = ref.read(settingsProvider.notifier);
     final android = ref.watch(androidSystemFeaturesProvider);
@@ -291,7 +297,7 @@ class SettingsScreen extends ConsumerWidget {
               icon: AppIcons.engine,
               tint: SettingsHues.hosts,
               spot: SettingsIndex.entry(SettingsPageId.engine),
-              value: StatusChip(tone: engine.tone, label: engine.label),
+              value: StatusChip(tone: engine.tone, label: engineLabel),
               onTap: () => _push(context, const EngineScreen()),
             ),
             SettingsTile(
