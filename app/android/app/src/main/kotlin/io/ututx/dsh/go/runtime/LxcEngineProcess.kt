@@ -22,6 +22,7 @@ class LxcEngineProcess(
     private val container: String,
     private val port: Int,
     private val runCommand: List<String>,
+    private val credentialsSource: String? = null,
 ) {
     private val redactor = LogRedactor()
     @Volatile private var process: Process? = null
@@ -38,7 +39,7 @@ class LxcEngineProcess(
         // /system/bin/sh parses the quoted words itself.
         val script = File(context.cacheDir, "lxc-run.sh")
         script.writeText(
-            "#!/system/bin/sh\nexec " +
+            "#!/system/bin/sh\n" + credentialsSync() + "exec " +
                 DroidspacesEngine.runArgs(container, runCommand).joinToString(" ", transform = DroidspacesEngine::quote),
         )
         script.setExecutable(true)
@@ -76,6 +77,33 @@ class LxcEngineProcess(
             onLog("[dsh-app] lxc engine: container stopped", "system", output)
         }
         runCatching { process?.destroy() }
+    }
+
+    /**
+     * The DeepSeek account grant lives in the host engine's `.credentials.yaml`; the container's
+     * dsh reads its own copy, which starts empty and answers account calls with 403. Before the
+     * run, copy the grant across when the container holds no account grant of its own — a sign-in
+     * made inside the container then wins and is never overwritten. Runs in the same root shell as
+     * the launch; reports only outcomes, never file contents.
+     */
+    private fun credentialsSync(): String {
+        val source = credentialsSource ?: return ""
+        val src = DroidspacesEngine.quote(source)
+        val dir = DroidspacesEngine.quote("${DroidspacesEngine.WORKSPACE}/Containers/$container")
+        return listOf(
+            "if [ -s $src ] && grep -q 'deepseek-account-platform/default' $src; then",
+            "  c=\$(find $dir -maxdepth 6 -name .dsh -type d 2>/dev/null | head -n 1)",
+            "  if [ -z \"\$c\" ]; then",
+            "    echo \"[dsh-app] lxc credentials: container has no .dsh yet, skipped\"",
+            "  elif [ -f \"\$c/.credentials.yaml\" ] && grep -q 'deepseek-account-platform/default' \"\$c/.credentials.yaml\"; then",
+            "    echo \"[dsh-app] lxc credentials: container already holds an account grant, kept\"",
+            "  elif cp $src \"\$c/.credentials.yaml\" && chmod 600 \"\$c/.credentials.yaml\"; then",
+            "    echo \"[dsh-app] lxc credentials: account grant copied into the container\"",
+            "  else",
+            "    echo \"[dsh-app] lxc credentials: copy failed\"",
+            "  fi",
+            "fi",
+        ).joinToString("\n") + "\n"
     }
 
     private fun pump(stream: java.io.InputStream, streamName: String) = thread(name = "dsh-lxc-$streamName", isDaemon = true) {

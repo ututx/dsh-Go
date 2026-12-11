@@ -980,6 +980,9 @@ class RuntimeController private constructor(private val app: Context) : DshProce
                 runCommand = argv.map {
                     it.replace("{ROOTFS}", "/").replace("{TMP}", "/tmp").replace("{PORT}", port.toString())
                 },
+                // The container's dsh has its own credential store; seed it with the
+                // host engine's account grant before the run (see LxcEngineProcess).
+                credentialsSource = File(installer.rootfs, "root/.dsh/.credentials.yaml").absolutePath,
             )
             // ProcessBuilder.start() throws when the root shell cannot spawn;
             // inside the try so a denied su fails the start, not the app.
