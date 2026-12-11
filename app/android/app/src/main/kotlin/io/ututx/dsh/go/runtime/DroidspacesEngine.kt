@@ -46,8 +46,8 @@ object DroidspacesEngine {
     fun suCommand(args: List<String>): String =
         "su -c " + args.joinToString(" ", transform = ::quote)
 
-    fun startArgs(name: String, port: Int): List<String> =
-        listOf(CLI, "-n", name, "start", "--port", "$port:$port")
+    /** Boots a stopped container. No `--port` publish: the container shares the host network. */
+    fun startArgs(name: String): List<String> = listOf(CLI, "-n", name, "start")
 
     /** [argv] is the command run inside the container; quote nothing here, the caller passed argv. */
     fun runArgs(name: String, argv: List<String>): List<String> =
@@ -62,7 +62,8 @@ object DroidspacesEngine {
         Regex(""""running"\s*:\s*true""").containsMatchIn(json)
 
     /** The container's own running flag; null when the root shell could not answer, so a denied
-     *  query never reads as "stopped". */
+     *  query never reads as "stopped". A stopped container answers with a "not running" error
+     *  instead of JSON, and that message is a definite false. */
     fun containerRunning(name: String): Boolean? = runCatching {
         val p = ProcessBuilder("su", "-c", infoArgs(name).joinToString(" ", transform = ::quote))
             .redirectErrorStream(true).start()
@@ -70,10 +71,19 @@ object DroidspacesEngine {
         val code = p.waitFor()
         when {
             text.contains("\"running\"") -> parseRunning(text)
+            text.contains("not running") -> false
             code == 0 -> false
             else -> null
         }
     }.getOrNull()
+
+    /** Boots a stopped container; false when the workspace refuses it (missing or invalid). */
+    fun startContainer(name: String): Boolean = runCatching {
+        val p = ProcessBuilder("su", "-c", startArgs(name).joinToString(" ", transform = ::quote))
+            .redirectErrorStream(true).start()
+        p.inputStream.bufferedReader().readText()
+        p.waitFor() == 0
+    }.getOrDefault(false)
 
     /** `droidspaces -n <name> stop` for a container this app session did not start. */
     fun stopContainer(name: String): Boolean = runCatching {

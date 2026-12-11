@@ -22,10 +22,10 @@ class DroidspacesEngineTest {
         )
     }
 
-    @Test fun startBindsPortRangeOnBothEnds() {
+    @Test fun startCallsTheCliWithoutPortPublish() {
         assertEquals(
-            listOf(DroidspacesEngine.CLI, "-n", "dsh", "start", "--port", "3081:3081"),
-            DroidspacesEngine.startArgs("dsh", 3081),
+            listOf(DroidspacesEngine.CLI, "-n", "dsh", "start"),
+            DroidspacesEngine.startArgs("dsh"),
         )
     }
 

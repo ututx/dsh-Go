@@ -940,12 +940,27 @@ class RuntimeController private constructor(private val app: Context) : DshProce
     @Synchronized private fun startLxcRun(): Boolean {
         val name = lxcName()
         // A container this session did not start may already hold an engine on a
-        // port and token the app never saw. Restart it so this run owns the
-        // engine the UI will actually talk to.
-        if (DroidspacesEngine.containerRunning(name) == true) {
-            log("[dsh-app] lxc container already running; restarting it for this session", "system")
-            DroidspacesEngine.stopContainer(name)
-            lxcContainerRunning = false
+        // port and token the app never saw: restart it so this run owns the engine
+        // the UI will talk to. A stopped container must be booted first, because
+        // `droidspaces run` refuses to start one ("not running or invalid").
+        when (DroidspacesEngine.containerRunning(name)) {
+            true -> {
+                log("[dsh-app] lxc container already running; restarting it for this session", "system")
+                DroidspacesEngine.stopContainer(name)
+                lxcContainerRunning = false
+            }
+            false -> {
+                log("[dsh-app] lxc container: starting it for this session", "system")
+                if (DroidspacesEngine.startContainer(name)) {
+                    val deadline = System.currentTimeMillis() + 15_000
+                    while (DroidspacesEngine.containerRunning(name) != true &&
+                        System.currentTimeMillis() < deadline
+                    ) Thread.sleep(500)
+                } else {
+                    log("[dsh-app] lxc container: start failed", "system")
+                }
+            }
+            null -> {}
         }
         // The container shares the host network, so the port the engine
         // listens on inside the container IS the host port the app probes.
