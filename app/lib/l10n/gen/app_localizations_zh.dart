@@ -13693,6 +13693,9 @@ class L10nZh extends L10n {
   String get phoneEngineAutoStart => '打开 App 时自动启动';
 
   @override
+  String get phoneEngineExternalRunning => '外部容器引擎运行中';
+
+  @override
   String get phoneAutoStartExternalHint => '外部容器的自动启动，与内部容器各自独立。';
 
   @override

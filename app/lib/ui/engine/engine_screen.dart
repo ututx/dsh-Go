@@ -98,6 +98,9 @@ class EngineScreen extends ConsumerWidget {
     final error = status.phase == RuntimePhase.error;
     // Nothing on this phone yet: no log to show, nothing to reset.
     final missing = status.runtimeMissing;
+    // The container outlives this session: while it holds the engine, this page
+    // reads as running and stop must stop the container, not only the phase.
+    final up = externalEngineUp(status);
 
     return AppPage(
       title: l10n.phoneEngineTitle,
@@ -116,8 +119,8 @@ class EngineScreen extends ConsumerWidget {
           layoutBuilder: (current, previous) =>
               Stack(alignment: Alignment.centerLeft, children: [...previous, ?current]),
           child: Text(
-            engineDetail(status),
-            key: ValueKey(engineDetail(status)),
+            up ? l10n.phoneEngineExternalRunning : engineDetail(status),
+            key: ValueKey(up ? l10n.phoneEngineExternalRunning : engineDetail(status)),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: error ? TextStyle(color: colors.danger) : null,
@@ -136,7 +139,7 @@ class EngineScreen extends ConsumerWidget {
             if (!failureCard)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                child: EngineActions(phase: status.phase),
+                child: EngineActions(phase: up ? RuntimePhase.running : status.phase),
               ),
             // iOS gives each run a new Environment, so only HarmonyOS has this limit.
             if (ref.watch(operatingSystemProvider) == 'ohos' && !missing)

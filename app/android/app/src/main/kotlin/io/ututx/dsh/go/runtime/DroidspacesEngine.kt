@@ -60,4 +60,26 @@ object DroidspacesEngine {
     /** `droidspaces info --json` reports the container as running; absent key means not running. */
     fun parseRunning(json: String): Boolean =
         Regex(""""running"\s*:\s*true""").containsMatchIn(json)
+
+    /** The container's own running flag; null when the root shell could not answer, so a denied
+     *  query never reads as "stopped". */
+    fun containerRunning(name: String): Boolean? = runCatching {
+        val p = ProcessBuilder("su", "-c", infoArgs(name).joinToString(" ", transform = ::quote))
+            .redirectErrorStream(true).start()
+        val text = p.inputStream.bufferedReader().readText()
+        val code = p.waitFor()
+        when {
+            text.contains("\"running\"") -> parseRunning(text)
+            code == 0 -> false
+            else -> null
+        }
+    }.getOrNull()
+
+    /** `droidspaces -n <name> stop` for a container this app session did not start. */
+    fun stopContainer(name: String): Boolean = runCatching {
+        val p = ProcessBuilder("su", "-c", stopArgs(name).joinToString(" ", transform = ::quote))
+            .redirectErrorStream(true).start()
+        p.inputStream.bufferedReader().readText()
+        p.waitFor() == 0
+    }.getOrDefault(false)
 }

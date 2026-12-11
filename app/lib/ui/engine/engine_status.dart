@@ -15,6 +15,14 @@ bool isLocalStartupFailure(RuntimeStatus status) =>
     (status.phase == RuntimePhase.stopping || status.phase == RuntimePhase.error) &&
     (status.error?.trim().startsWith('start failed:') ?? false);
 
+/// The external container holds the engine while this session did not start it:
+/// Droidspaces keeps the container alive across app restarts, so the app's own
+/// phase says stopped while the engine is actually up.
+bool externalEngineUp(RuntimeStatus status) =>
+    status.lxcEngineEnabled &&
+    status.lxcContainerRunning &&
+    status.phase == RuntimePhase.installed;
+
 /// How the local engine's state reads in the UI. Colour is never the
 /// only signal: every dot comes with one of these labels.
 class EngineStatusView {
@@ -27,7 +35,8 @@ class EngineStatusView {
     final status = state.status;
     if (!state.available) return EngineStatusView(StatusTone.idle, appL10n.localEnvUnsupported);
     final startupFailure = isLocalStartupFailure(status);
-    return switch (status.phase) {
+    final phase = externalEngineUp(status) ? RuntimePhase.running : status.phase;
+    return switch (phase) {
       RuntimePhase.notInstalled => EngineStatusView(StatusTone.idle, appL10n.phoneEngineNotInstalled),
       RuntimePhase.installing => EngineStatusView(
         StatusTone.busy,

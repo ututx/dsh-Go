@@ -205,6 +205,7 @@ class RuntimeStatus {
     this.lxcEngineEnabled = false,
     this.lxcEngineAvailable = false,
     this.lxcEngineActive = false,
+    this.lxcContainerRunning = false,
     this.lxcContainerName,
     this.lxcLaunchCmd,
     this.tawcRecoveryAvailable = false,
@@ -296,6 +297,10 @@ class RuntimeStatus {
   final bool lxcEngineEnabled;
   final bool lxcEngineAvailable;
   final bool lxcEngineActive;
+
+  /// The container itself is up in Droidspaces, whether or not this session
+  /// started it: the container outlives the app, so the phase alone cannot say.
+  final bool lxcContainerRunning;
   final String? lxcContainerName;
   final String? lxcLaunchCmd;
 
@@ -344,6 +349,7 @@ class RuntimeStatus {
     'lxcEngineEnabled': lxcEngineEnabled,
     'lxcEngineAvailable': lxcEngineAvailable,
     'lxcEngineActive': lxcEngineActive,
+    'lxcContainerRunning': lxcContainerRunning,
     'lxcContainerName': lxcContainerName,
     'lxcLaunchCmd': lxcLaunchCmd,
     'currentExecutionMode': currentExecutionMode,
@@ -407,6 +413,7 @@ class RuntimeStatus {
     lxcEngineEnabled: map['lxcEngineEnabled'] == true,
     lxcEngineAvailable: map['lxcEngineAvailable'] == true,
     lxcEngineActive: map['lxcEngineActive'] == true,
+    lxcContainerRunning: map['lxcContainerRunning'] == true,
     lxcContainerName: map['lxcContainerName'] as String?,
     lxcLaunchCmd: map['lxcLaunchCmd'] as String?,
     tawcRecoveryAvailable: map['tawcRecoveryAvailable'] == true,

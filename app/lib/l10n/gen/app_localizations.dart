@@ -25506,6 +25506,12 @@ abstract class L10n {
   /// **'打开 App 时自动启动'**
   String get phoneEngineAutoStart;
 
+  /// No description provided for @phoneEngineExternalRunning.
+  ///
+  /// In zh, this message translates to:
+  /// **'外部容器引擎运行中'**
+  String get phoneEngineExternalRunning;
+
   /// No description provided for @phoneAutoStartExternalHint.
   ///
   /// In zh, this message translates to:

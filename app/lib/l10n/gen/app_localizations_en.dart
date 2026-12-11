@@ -14426,6 +14426,9 @@ class L10nEn extends L10n {
   String get phoneEngineAutoStart => 'Start when DSH Go opens';
 
   @override
+  String get phoneEngineExternalRunning => 'The external container engine is running';
+
+  @override
   String get phoneAutoStartExternalHint => 'The external container\'s auto-start, independent of the internal one.';
 
   @override

@@ -9,6 +9,7 @@ import '../../runtime/runtime_state.dart';
 import '../../state/settings_state.dart';
 import '../common/app_dialog.dart';
 import '../common/brief_notice.dart';
+import '../engine/engine_status.dart';
 import '../phone/trace/phone_trace_page.dart';
 import '../theme/app_icons.dart';
 import '../workspace/text_prompt.dart';
@@ -32,7 +33,10 @@ class _DirectEngineSettingsState extends ConsumerState<DirectEngineSettings> {
     final runtime = ref.watch(localRuntimeProvider);
     final status = runtime.status;
     final l10n = context.l10n;
-    final stopped = !status.phase.isBusy && status.phase != RuntimePhase.running;
+    // A container this session did not start still holds the engine; nothing
+    // here may be reconfigured until it is stopped on the engine page.
+    final up = externalEngineUp(status);
+    final stopped = !status.phase.isBusy && status.phase != RuntimePhase.running && !up;
     final enabled =
         runtime.loaded && stopped && !_saving && (status.directEngineAvailable || status.directEngineEnabled);
     // Safe mode launches compatibly by design: not a sign the runtime needs it.

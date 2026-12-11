@@ -23,6 +23,7 @@ import io.ututx.dsh.go.phone.skills.PhoneSkillRoute
 import java.io.File
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
+import kotlin.concurrent.thread
 
 /**
  * Process-wide owner of the local runtime: install state, the DSH process, logs, and the
@@ -77,6 +78,11 @@ class RuntimeController private constructor(private val app: Context) : DshProce
     @Volatile private var process: DshProcess? = null
     /** The engine running in a Droidspaces container instead of a local PRoot process. */
     @Volatile private var lxcProcess: LxcEngineProcess? = null
+    /** Droidspaces' own view of the container: it outlives this app session, so the phase alone
+     *  cannot say whether the engine is up. Polled while this session is not running it. */
+    @Volatile private var lxcContainerRunning = false
+    @Volatile private var lxcStatePoll: Thread? = null
+    private val lxcPollLock = Any()
     @Volatile private var lastLaunch: LaunchDiagnostics? = null
     /** The start in progress is turning PRoot's fake hard links into real files (see [L2sMigration]). */
     @Volatile private var tidyingFiles = false
@@ -207,6 +213,7 @@ class RuntimeController private constructor(private val app: Context) : DshProce
             "lxcEngineEnabled" to lxc().enabled,
             "lxcEngineAvailable" to lxc().available,
             "lxcEngineActive" to (lxcProcess != null),
+            "lxcContainerRunning" to (lxcProcess != null || lxcContainerRunning),
             "lxcContainerName" to lxcName(),
             "lxcLaunchCmd" to lxcCmd(),
             "currentExecutionMode" to process?.executionMode,
@@ -247,7 +254,8 @@ class RuntimeController private constructor(private val app: Context) : DshProce
      * Any explicit choice also forgets an earlier failed Direct launch, so turning it on tries again.
      */
     @Synchronized fun setDirectEngine(enabled: Boolean) {
-        check(process == null && phase !in setOf(Phase.STARTING, Phase.RUNNING, Phase.STOPPING, Phase.INSTALLING) && !resetting) { "stop the engine before changing its launch method" }
+        check(process == null && phase !in setOf(Phase.STARTING, Phase.RUNNING, Phase.STOPPING, Phase.INSTALLING) && !resetting &&
+            !(lxc().enabled && lxcContainerRunning)) { "stop the engine before changing its launch method" }
         check(!enabled || directEngineAvailable()) { "this bundled runtime does not support direct launch" }
         val edit = prefs.edit().putBoolean(K_DIRECT_ENGINE, enabled).remove(K_DIRECT_FAILED)
         if (enabled) edit.putBoolean(K_TAWC_ENGINE, false)
@@ -260,7 +268,8 @@ class RuntimeController private constructor(private val app: Context) : DshProce
      * of the two is on at a time. Turning it on forgets an earlier failed tawcroot start.
      */
     @Synchronized fun setTawcEngine(enabled: Boolean) {
-        check(process == null && phase !in setOf(Phase.STARTING, Phase.RUNNING, Phase.STOPPING, Phase.INSTALLING) && !resetting) { "stop the engine before changing its launch method" }
+        check(process == null && phase !in setOf(Phase.STARTING, Phase.RUNNING, Phase.STOPPING, Phase.INSTALLING) && !resetting &&
+            !(lxc().enabled && lxcContainerRunning)) { "stop the engine before changing its launch method" }
         check(!enabled || tawcEngineUnavailable() == null) { "this build does not include tawcroot" }
         val edit = prefs.edit().putBoolean(K_TAWC_ENGINE, enabled).remove(K_TAWC_FAILED)
         if (enabled) edit.putBoolean(K_DIRECT_ENGINE, false)
@@ -288,7 +297,8 @@ class RuntimeController private constructor(private val app: Context) : DshProce
     )
 
     @Synchronized fun setLxcEngine(enabled: Boolean) {
-        check(process == null && lxcProcess == null && phase !in setOf(Phase.STARTING, Phase.RUNNING, Phase.STOPPING, Phase.INSTALLING) && !resetting) {
+        check(process == null && lxcProcess == null && phase !in setOf(Phase.STARTING, Phase.RUNNING, Phase.STOPPING, Phase.INSTALLING) && !resetting &&
+            !(lxc().enabled && lxcContainerRunning)) {
             "stop the engine before changing its launch method"
         }
         check(!enabled || DroidspacesEngine.installed(app)) { "Droidspaces is not installed on this device" }
@@ -316,7 +326,8 @@ class RuntimeController private constructor(private val app: Context) : DshProce
     /** The Droidspaces container the LXC engine runs in; renamed while the engine is stopped. */
     @Synchronized fun setLxcContainerName(name: String) {
         check(process == null && lxcProcess == null && phase !in setOf(
-            Phase.STARTING, Phase.RUNNING, Phase.STOPPING, Phase.INSTALLING) && !resetting) {
+            Phase.STARTING, Phase.RUNNING, Phase.STOPPING, Phase.INSTALLING) && !resetting &&
+            !(lxc().enabled && lxcContainerRunning)) {
             "stop the engine before changing the container name"
         }
         val trimmed = name.trim()
@@ -332,7 +343,8 @@ class RuntimeController private constructor(private val app: Context) : DshProce
     /** The engine command inside the container; empty clears back to the manifest's argv. */
     @Synchronized fun setLxcLaunchCmd(cmd: String) {
         check(process == null && lxcProcess == null && phase !in setOf(
-            Phase.STARTING, Phase.RUNNING, Phase.STOPPING, Phase.INSTALLING) && !resetting) {
+            Phase.STARTING, Phase.RUNNING, Phase.STOPPING, Phase.INSTALLING) && !resetting &&
+            !(lxc().enabled && lxcContainerRunning)) {
             "stop the engine before changing the launch command"
         }
         prefs.edit().putString(K_LXC_CMD, cmd.trim()).apply()
@@ -927,6 +939,14 @@ class RuntimeController private constructor(private val app: Context) : DshProce
      */
     @Synchronized private fun startLxcRun(): Boolean {
         val name = lxcName()
+        // A container this session did not start may already hold an engine on a
+        // port and token the app never saw. Restart it so this run owns the
+        // engine the UI will actually talk to.
+        if (DroidspacesEngine.containerRunning(name) == true) {
+            log("[dsh-app] lxc container already running; restarting it for this session", "system")
+            DroidspacesEngine.stopContainer(name)
+            lxcContainerRunning = false
+        }
         // The container shares the host network, so the port the engine
         // listens on inside the container IS the host port the app probes.
         val port = DshProcess.pickPort()
@@ -1051,6 +1071,16 @@ class RuntimeController private constructor(private val app: Context) : DshProce
                     val launched = process
                     if (launched != null) launched.stop() else if (!resetting && phase == Phase.STOPPING) setPhase(Phase.INSTALLED)
                 }
+            } else if (lxc().enabled && lxcContainerRunning) {
+                // The container outlives this session: stopping means stopping the
+                // container, not only flipping this app's phase.
+                setPhase(Phase.STOPPING)
+                worker.execute {
+                    val stopped = DroidspacesEngine.stopContainer(lxcName())
+                    lxcContainerRunning = false
+                    log("[dsh-app] lxc container: ${if (stopped) "stopped" else "stop failed"}", "system")
+                    if (!resetting && phase == Phase.STOPPING) setPhase(Phase.INSTALLED)
+                }
             } else if (!resetting && phase != Phase.NOT_INSTALLED && phase != Phase.ERROR) {
                 // Keep ERROR: the service's own stop after a crash must not hide the failure.
                 setPhase(Phase.INSTALLED)
@@ -1062,7 +1092,10 @@ class RuntimeController private constructor(private val app: Context) : DshProce
             p.stop()
         } else {
             // No local process to reap: stop the container's engine run.
-            worker.execute { lxcProcess?.stopContainer() }
+            worker.execute {
+                lxcProcess?.stopContainer()
+                lxcContainerRunning = false
+            }
         }
         return true
     }
@@ -1609,8 +1642,44 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         DshService.updateNotification(app)
     }
 
-    private fun emitStatus() = synchronized(statusPublishLock) {
-        emit(mapOf("type" to "status", "status" to status()))
+    private fun emitStatus() {
+        pollLxcContainer()
+        synchronized(statusPublishLock) {
+            emit(mapOf("type" to "status", "status" to status()))
+        }
+    }
+
+    /** Asks Droidspaces for the container's own state while this session is not running it, so
+     *  status, the stop button and the launch-method switches match a container the app did not
+     *  start. One poll thread at a time; it exits when the app takes the engine over or the LXC
+     *  engine host is switched off. */
+    private fun pollLxcContainer() {
+        if (resetting || !lxc().enabled || lxcProcess != null) return
+        synchronized(lxcPollLock) {
+            if (lxcStatePoll?.isAlive == true) return
+            val poll = thread(name = "dsh-lxc-state", isDaemon = true, start = false) {
+                var failed = false
+                while (!resetting && lxc().enabled && lxcProcess == null) {
+                    val running = DroidspacesEngine.containerRunning(lxcName())
+                    if (running == null) {
+                        if (!failed) {
+                            failed = true
+                            log("[dsh-app] lxc container: state query failed", "system")
+                        }
+                    } else {
+                        failed = false
+                        if (running != lxcContainerRunning) {
+                            lxcContainerRunning = running
+                            log("[dsh-app] lxc container: ${if (running) "running" else "stopped"}", "system")
+                            emitStatus()
+                        }
+                    }
+                    Thread.sleep(3000)
+                }
+            }
+            lxcStatePoll = poll
+            poll.start()
+        }
     }
 
     private fun emit(event: Map<String, Any?>) {
