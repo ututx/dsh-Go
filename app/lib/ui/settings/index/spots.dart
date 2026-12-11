@@ -91,7 +91,6 @@ enum SettingsPageId {
   privacy,
   sharedLinks,
   engine,
-  externalContainer,
   remote,
   engineParams,
   subagent,
@@ -608,13 +607,6 @@ final _pages = <SettingsPageMeta>[
     keywords: (l) => l.searchKwEngine,
     freq: Freq.medium,
     links: const ['engine'],
-  ),
-  SettingsPageMeta(
-    SettingsPageId.externalContainer,
-    title: (l) => l.catalogExternalContainer,
-    group: _hosts,
-    freq: Freq.low,
-    links: const ['external-container'],
   ),
   SettingsPageMeta(
     SettingsPageId.remote,

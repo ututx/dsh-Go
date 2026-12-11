@@ -33,7 +33,6 @@ import '../engine/engine_screen.dart';
 import '../engine/engine_status.dart';
 import '../engine_settings/engine_settings_hub.dart';
 import '../engine_settings/web_search_page.dart';
-import 'external_engine_settings.dart';
 import 'media_settings_page.dart';
 import 'stargazer_plaque.dart' show StargazerHubPill, WhaleIslandSettingsBanner;
 import '../features/feature_catalog.dart' show communityPage;
@@ -96,10 +95,7 @@ class SettingsScreen extends ConsumerWidget {
     final l10n = context.l10n;
     final settings = ref.watch(settingsProvider);
     final runtime = ref.watch(localRuntimeProvider);
-    final engine = EngineStatusView.of(runtime, external: false);
-    final engineLabel = engine.label;
-    // The external row's own phase: hostPhase narrows the shared phase to it.
-    final externalEngine = EngineStatusView.of(runtime, external: true);
+    final engine = EngineStatusView.of(runtime);
     final colors = DshColors.of(context);
     final notifier = ref.read(settingsProvider.notifier);
     final android = ref.watch(androidSystemFeaturesProvider);
@@ -294,20 +290,8 @@ class SettingsScreen extends ConsumerWidget {
               icon: AppIcons.engine,
               tint: SettingsHues.hosts,
               spot: SettingsIndex.entry(SettingsPageId.engine),
-              value: StatusChip(tone: engine.tone, label: engineLabel),
+              value: StatusChip(tone: engine.tone, label: engine.label),
               onTap: () => _push(context, const EngineScreen()),
-            ),
-            SettingsTile(
-              icon: AppIcons.engine,
-              tint: SettingsHues.hosts,
-              spot: SettingsIndex.entry(SettingsPageId.externalContainer),
-              // This row describes the external host; while the internal engine
-              // runs, the container one is by definition stopped.
-              value: StatusChip(
-                tone: externalEngine.tone,
-                label: externalEngine.label,
-              ),
-              onTap: () => _push(context, const ExternalEngineSettings()),
             ),
             SettingsTile(
               icon: AppIcons.remoteHosts,

@@ -17,25 +17,17 @@ bool isLocalStartupFailure(RuntimeStatus status) =>
 
 /// How the local engine's state reads in the UI. Colour is never the
 /// only signal: every dot comes with one of these labels.
-/// The phase as one engine host sees it: only the engine on that host
-/// counts. The other host running leaves this one at its stopped state.
-RuntimePhase hostPhase(RuntimeStatus status, {required bool external}) =>
-    status.lxcEngineEnabled == external ? status.phase : RuntimePhase.installed;
-
 class EngineStatusView {
   const EngineStatusView(this.tone, this.label);
 
   final StatusTone tone;
   final String label;
 
-  factory EngineStatusView.of(LocalRuntimeState state, {bool external = false}) {
+  factory EngineStatusView.of(LocalRuntimeState state) {
     final status = state.status;
-    // This view describes one host's engine; the shared phase must be
-    // narrowed to it before any label or tone is derived.
-    final phase = hostPhase(status, external: external);
     if (!state.available) return EngineStatusView(StatusTone.idle, appL10n.localEnvUnsupported);
     final startupFailure = isLocalStartupFailure(status);
-    return switch (phase) {
+    return switch (status.phase) {
       RuntimePhase.notInstalled => EngineStatusView(StatusTone.idle, appL10n.phoneEngineNotInstalled),
       RuntimePhase.installing => EngineStatusView(
         StatusTone.busy,

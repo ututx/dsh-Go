@@ -44,9 +44,9 @@ String shortRuntimeVersion(String? v) {
 }
 
 /// One line under the engine's name: what it is doing right now.
-String engineDetail(RuntimeStatus status, {RuntimePhase? phase}) {
+String engineDetail(RuntimeStatus status) {
   if (status.rootMaintenanceEnabled) return appL10n.fileSharingEngineLocked;
-  return switch (phase ?? status.phase) {
+  return switch (status.phase) {
     RuntimePhase.running =>
       status.inSafeMode
           ? appL10n.phoneEngineSafeAt(Uri.tryParse(status.baseUrl ?? '')?.authority ?? appL10n.commonThisPhone)
@@ -98,10 +98,6 @@ class EngineScreen extends ConsumerWidget {
     final error = status.phase == RuntimePhase.error;
     // Nothing on this phone yet: no log to show, nothing to reset.
     final missing = status.runtimeMissing;
-    // This page manages the internal host only: its own phase, whatever the
-    // external container is doing. hostPhase narrows the shared phase to it.
-    final internalPhase = hostPhase(status, external: false);
-    final externalRunning = hostPhase(status, external: true) == RuntimePhase.running;
 
     return AppPage(
       title: l10n.phoneEngineTitle,
@@ -109,7 +105,7 @@ class EngineScreen extends ConsumerWidget {
         GlassIconButton(
           icon: AppIcons.webApp,
           tooltip: l10n.commonWeb,
-          onPressed: internalPhase == RuntimePhase.running ? () => _push(context, const LocalWebScreen()) : null,
+          onPressed: status.phase == RuntimePhase.running ? () => _push(context, const LocalWebScreen()) : null,
         ),
       ],
       hero: PageHero(
@@ -120,8 +116,8 @@ class EngineScreen extends ConsumerWidget {
           layoutBuilder: (current, previous) =>
               Stack(alignment: Alignment.centerLeft, children: [...previous, ?current]),
           child: Text(
-            externalRunning ? l10n.phoneEngineExternalRunning : engineDetail(status, phase: internalPhase),
-            key: ValueKey(externalRunning ? l10n.phoneEngineExternalRunning : engineDetail(status, phase: internalPhase)),
+            engineDetail(status),
+            key: ValueKey(engineDetail(status)),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: error ? TextStyle(color: colors.danger) : null,
@@ -140,7 +136,7 @@ class EngineScreen extends ConsumerWidget {
             if (!failureCard)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                child: EngineActions(phase: internalPhase),
+                child: EngineActions(phase: status.phase),
               ),
             // iOS gives each run a new Environment, so only HarmonyOS has this limit.
             if (ref.watch(operatingSystemProvider) == 'ohos' && !missing)
@@ -168,9 +164,7 @@ class EngineScreen extends ConsumerWidget {
                   const SafeModeSettingsTiles(showAutoSwitch: false, icon: false),
               ],
             ),
-            // Logs belong to this page's own engine host: while the external
-            // container engine runs, the internal one has nothing to log.
-            if (!missing && (internalPhase.isBusy || internalPhase == RuntimePhase.running || internalPhase == RuntimePhase.error))
+            if (!missing)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
                 child: Consumer(
@@ -179,14 +173,6 @@ class EngineScreen extends ConsumerWidget {
                     lines: ref.watch(localRuntimeLogsProvider),
                     height: logHeight,
                   ),
-                ),
-              )
-            else if (!missing)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                child: Text(
-                  l10n.phoneEngineLogsIdle,
-                  style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),
             // Their home is 设置; the way in from here keeps the name.
