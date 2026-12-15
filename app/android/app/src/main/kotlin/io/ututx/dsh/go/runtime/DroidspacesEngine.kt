@@ -78,12 +78,12 @@ object DroidspacesEngine {
     }.getOrNull()
 
     /** Boots a stopped container; false when the workspace refuses it (missing or invalid). */
-    fun startContainer(name: String): Boolean = runCatching {
+    fun startContainer(name: String): String? = runCatching {
         val p = ProcessBuilder("su", "-c", startArgs(name).joinToString(" ", transform = ::quote))
             .redirectErrorStream(true).start()
-        p.inputStream.bufferedReader().readText()
-        p.waitFor() == 0
-    }.getOrDefault(false)
+        val text = p.inputStream.bufferedReader().readText()
+        if (p.waitFor() == 0) text else text.ifEmpty { "droidspaces start exited non-zero" }
+    }.getOrElse { "droidspaces start failed: ${it.message}" }
 
     /** `droidspaces -n <name> stop` for a container this app session did not start. */
     fun stopContainer(name: String): Boolean = runCatching {

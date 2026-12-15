@@ -1007,16 +1007,20 @@ class RuntimeController private constructor(private val app: Context) : DshProce
             }
             false -> {
                 log("[dsh-app] lxc container: starting it for this session", "system")
-                if (DroidspacesEngine.startContainer(name)) {
-                    val deadline = System.currentTimeMillis() + 15_000
-                    while (DroidspacesEngine.containerRunning(name) != true &&
-                        System.currentTimeMillis() < deadline
-                    ) Thread.sleep(500)
-                } else {
-                    log("[dsh-app] lxc container: start failed", "system")
-                }
+                log("[dsh-app] lxc container: boot result: ${DroidspacesEngine.startContainer(name)}", "system")
+                val deadline = System.currentTimeMillis() + 15_000
+                while (DroidspacesEngine.containerRunning(name) != true &&
+                    System.currentTimeMillis() < deadline
+                ) Thread.sleep(500)
             }
-            null -> {}
+            // Unknown state: a stale engine may still hold the port (the container
+            // outlives us), so stop it before running — stopping a stopped
+            // container just reports an error, nothing is lost.
+            null -> {
+                log("[dsh-app] lxc container: state unknown; stopping before this run", "system")
+                DroidspacesEngine.stopContainer(name)
+                Thread.sleep(1000)
+            }
         }
         // The container shares the host network, so the port the engine
         // listens on inside the container IS the host port the app probes.
