@@ -450,12 +450,12 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
         }
     }
 
-    private val shellLazy: Lazy<io.github.ccch1mneyyy.dsh_app.phone.shell.AndroidShellController> = lazy {
-        io.github.ccch1mneyyy.dsh_app.phone.shell.AndroidShellController(app) {
+    private val shellLazy: Lazy<io.ututx.dsh.go.phone.shell.AndroidShellController> = lazy {
+        io.ututx.dsh.go.phone.shell.AndroidShellController(app) {
             ticker.execute { emitStatus() }
         }
     }
-    val shell: io.github.ccch1mneyyy.dsh_app.phone.shell.AndroidShellController by shellLazy
+    val shell: io.ututx.dsh.go.phone.shell.AndroidShellController by shellLazy
     private val previewLazy: Lazy<BackgroundPreview> = lazy {
         BackgroundPreview(app, { taskId -> existingBackground()?.previewTarget(taskId) }, { taskId ->
             val task = sessions.task(taskId)?.tasks?.snapshot()
@@ -469,7 +469,7 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
             unavailable = {
                 when {
                     !isEnabled() -> PhoneSelfCheckReport.Reason.PHONE_DISABLED
-                    Build.VERSION.SDK_INT < io.github.ccch1mneyyy.dsh_app.phone.background.BackgroundPolicy.MIN_SDK -> PhoneSelfCheckReport.Reason.UNSUPPORTED
+                    Build.VERSION.SDK_INT < io.ututx.dsh.go.phone.background.BackgroundPolicy.MIN_SDK -> PhoneSelfCheckReport.Reason.UNSUPPORTED
                     isLocked() -> PhoneSelfCheckReport.Reason.LOCKED
                     else -> null
                 }

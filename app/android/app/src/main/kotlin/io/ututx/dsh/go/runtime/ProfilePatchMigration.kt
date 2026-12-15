@@ -1,6 +1,6 @@
-package io.github.ccch1mneyyy.dsh_app.runtime
+package io.ututx.dsh.go.runtime
 
-import io.github.ccch1mneyyy.dsh_app.files.GuestFiles
+import io.ututx.dsh.go.files.GuestFiles
 import org.json.JSONArray
 import java.io.File
 

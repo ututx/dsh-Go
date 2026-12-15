@@ -1,10 +1,10 @@
-package io.github.ccch1mneyyy.dsh_app.phone
+package io.ututx.dsh.go.phone
 
-import io.github.ccch1mneyyy.dsh_app.phone.background.AdbStatus
-import io.github.ccch1mneyyy.dsh_app.phone.background.BackgroundPolicy
-import io.github.ccch1mneyyy.dsh_app.phone.background.RootStatus
-import io.github.ccch1mneyyy.dsh_app.phone.background.ShizukuStatus
-import io.github.ccch1mneyyy.dsh_app.phone.background.buildBackgroundStatusSnapshot
+import io.ututx.dsh.go.phone.background.AdbStatus
+import io.ututx.dsh.go.phone.background.BackgroundPolicy
+import io.ututx.dsh.go.phone.background.RootStatus
+import io.ututx.dsh.go.phone.background.ShizukuStatus
+import io.ututx.dsh.go.phone.background.buildBackgroundStatusSnapshot
 import org.junit.Assert.*
 import org.junit.Test
 

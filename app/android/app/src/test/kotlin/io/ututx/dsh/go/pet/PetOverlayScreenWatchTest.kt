@@ -1,4 +1,4 @@
-package io.github.ccch1mneyyy.dsh_app.pet
+package io.ututx.dsh.go.pet
 
 import org.junit.Assert.*
 import org.junit.Test

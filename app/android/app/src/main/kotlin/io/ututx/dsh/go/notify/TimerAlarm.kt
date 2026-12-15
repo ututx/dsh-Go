@@ -1,4 +1,4 @@
-package io.github.ccch1mneyyy.dsh_app.notify
+package io.ututx.dsh.go.notify
 
 import android.app.AlarmManager
 import android.app.Notification
@@ -11,11 +11,11 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import io.flutter.plugin.common.MethodCall
-import io.github.ccch1mneyyy.dsh_app.MainActivity
-import io.github.ccch1mneyyy.dsh_app.R
-import io.github.ccch1mneyyy.dsh_app.i18n.AppStrings
-import io.github.ccch1mneyyy.dsh_app.phone.PhoneNotificationMarker
-import io.github.ccch1mneyyy.dsh_app.theme.ThemeAccent
+import io.ututx.dsh.go.MainActivity
+import io.ututx.dsh.go.R
+import io.ututx.dsh.go.i18n.AppStrings
+import io.ututx.dsh.go.phone.PhoneNotificationMarker
+import io.ututx.dsh.go.theme.ThemeAccent
 
 /**
  * 「时间到」 of a live card's countdown (lib/notify/timer_alarms.dart): `scheduleTimer` /

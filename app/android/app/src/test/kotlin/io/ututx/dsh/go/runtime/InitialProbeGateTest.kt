@@ -1,4 +1,4 @@
-package io.github.ccch1mneyyy.dsh_app.runtime
+package io.ututx.dsh.go.runtime
 
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit

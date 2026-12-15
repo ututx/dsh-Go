@@ -1,4 +1,4 @@
-package io.github.ccch1mneyyy.dsh_app.runtime
+package io.ututx.dsh.go.runtime
 
 import org.junit.Assert.*
 import org.junit.Test

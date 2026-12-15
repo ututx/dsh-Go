@@ -1,4 +1,4 @@
-package io.github.ccch1mneyyy.dsh_app.remote
+package io.ututx.dsh.go.remote
 
 import org.junit.Assert.*
 import org.junit.Test
