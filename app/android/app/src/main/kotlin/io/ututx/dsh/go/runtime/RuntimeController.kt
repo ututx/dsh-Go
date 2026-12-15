@@ -778,8 +778,23 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         if (lxc().enabled) {
             // The last guard: nothing on the LXC path may escape as an
             // uncaught throw; the service would take the app down with it.
+            // The container takeover and the run happen on the worker: holding
+            // this monitor across root-shell calls would freeze every channel
+            // read from the UI thread.
             return try {
-                startLxcRun()
+                val argv = lxcArgv()
+                worker.execute {
+                    try {
+                        startLxcRun(argv)
+                    } catch (e: Exception) {
+                        log("[dsh-app] lxc engine start crashed: ${e.javaClass.simpleName}: ${e.message}", "system")
+                        synchronized(this@RuntimeController) {
+                            lxcProcess = null
+                            if (phase == Phase.STARTING) publishStartupFailure(e.message ?: e.javaClass.simpleName, ownerReleased = true)
+                        }
+                    }
+                }
+                true
             } catch (e: Exception) {
                 log("[dsh-app] lxc engine start crashed: ${e.javaClass.simpleName}: ${e.message}", "system")
                 false
@@ -993,40 +1008,11 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         return true
     }
 
-    @Synchronized private fun startLxcRun(): Boolean {
-        val name = lxcName()
-        // The container's dsh picks its own port (0 = ephemeral): the phone's
-        // loopback is shared with the internal host engine, so a fixed port can
-        // collide with it; the real port is read from dsh's URL (see LxcEngineProcess).
+    /** The guest argv for the container: the manifest's dsh line with the
+     *  app's env, on an ephemeral port (0 = dsh picks; the real port is read
+     *  from its URL). Pure: safe to build under the start monitor. */
+    private fun lxcArgv(): List<String> {
         val port = 0
-        // A container this session did not start may already hold an engine on a
-        // port and token the app never saw: restart it so this run owns the engine
-        // the UI will talk to. A stopped container must be booted first, because
-        // `droidspaces run` refuses to start one ("not running or invalid").
-        when (DroidspacesEngine.containerRunning(name)) {
-            true -> {
-                log("[dsh-app] lxc container already running; restarting it for this session", "system")
-                DroidspacesEngine.stopContainer(name)
-                lxcContainerRunning = false
-            }
-            false -> {
-                log("[dsh-app] lxc container: starting it for this session", "system")
-                log("[dsh-app] lxc container: boot result: ${DroidspacesEngine.startContainer(name)}", "system")
-                val deadline = System.currentTimeMillis() + 15_000
-                while (DroidspacesEngine.containerRunning(name) != true &&
-                    System.currentTimeMillis() < deadline
-                ) Thread.sleep(500)
-            }
-            // Unknown state: a stale engine may still hold the port (the container
-            // outlives us), so stop it before running — stopping a stopped
-            // container just reports an error, nothing is lost.
-            null -> {
-                log("[dsh-app] lxc container: state unknown; stopping before this run", "system")
-                DroidspacesEngine.stopContainer(name)
-                Thread.sleep(1000)
-            }
-        }
-        // The proot-only env keys carry placeholders; drop them, keep the app's keys.
         val guestEnv = manifest.launchEnv.filter { !it.value.contains('{') } + pendingEnv
         val template = if (manifest.launchLxcArgv.isNotEmpty()) manifest.launchLxcArgv
         else manifest.launchArgv.map {
@@ -1035,9 +1021,6 @@ class RuntimeController private constructor(private val app: Context) : DshProce
             val first = list.indexOf("/usr/bin/env")
             if (first < 0) list else list.drop(first)
         }
-        // The user's command replaces the manifest's dsh line (same env
-        // prefix stays); what the engine launcher looks like inside the
-        // container is the device's own business.
         val argv = if (lxcCmd() != null) {
             val expanded = template.flatMap { arg ->
                 if (arg == "{GUEST_ENV}") guestEnv.map { entry -> "${entry.key}=${entry.value}" } else listOf(arg)
@@ -1053,6 +1036,44 @@ class RuntimeController private constructor(private val app: Context) : DshProce
             it.replace("{ROOTFS}", "/").replace("{TMP}", "/tmp").replace("{PORT}", port.toString())
         }
         check(argv.isNotEmpty()) { "runtime manifest has no launch.argv" }
+        return argv
+    }
+
+    /** Boots/takes over the container and runs [argv] in it, off the start monitor. */
+    private fun startLxcRun(argv: List<String>) {
+        val name = lxcName()
+        // A container this session did not start may already hold an engine on a
+        // port and token the app never saw: restart it so this run owns the engine
+        // the UI will talk to. A stopped container must be booted first, because
+        // `droidspaces run` refuses to start one ("not running or invalid").
+        when (DroidspacesEngine.containerRunning(name)) {
+            true -> {
+                log("[dsh-app] lxc container already running; restarting it for this session", "system")
+                DroidspacesEngine.stopContainer(name)
+                lxcContainerRunning = false
+            }
+            false -> {
+                log("[dsh-app] lxc container: starting it for this session", "system")
+                log("[dsh-app] lxc container: boot result: ${DroidspacesEngine.startContainer(name)}", "system")
+                // Give the container a moment to come up, then run anyway: a
+                // `run` on a container still booting starts its command as soon as
+                // it is ready, and waiting any longer stalls the start page.
+                var up = false
+                repeat(6) {
+                    if (DroidspacesEngine.containerRunning(name) == true) up = true
+                    else Thread.sleep(500)
+                }
+                if (!up) log("[dsh-app] lxc container: still not up after 3s; running anyway", "system")
+            }
+            // Unknown state: a stale engine may still hold the port (the container
+            // outlives us), so stop it before running — stopping a stopped
+            // container just reports an error, nothing is lost.
+            null -> {
+                log("[dsh-app] lxc container: state unknown; stopping before this run", "system")
+                DroidspacesEngine.stopContainer(name)
+                Thread.sleep(1000)
+            }
+        }
         // The container's /opt/dsh carries its own dsh-web.patch.yml for phone control
         // when provisioned in Droidspaces; the app's PRoot rootfs overlays are not shared with it.
         baseUrl = null
@@ -1072,10 +1093,8 @@ class RuntimeController private constructor(private val app: Context) : DshProce
                 onExit = { code, expected -> lxcExit(code, expected) },
                 cli = DroidspacesEngine.CLI,
                 container = name,
-                port = port,
-                runCommand = argv.map {
-                    it.replace("{ROOTFS}", "/").replace("{TMP}", "/tmp").replace("{PORT}", port.toString())
-                },
+                port = 0,
+                runCommand = argv,
                 // The container's dsh has its own credential store; seed it with the
                 // host engine's account grant before the run (see LxcEngineProcess).
                 credentialsSource = File(installer.rootfs, "root/.dsh/.credentials.yaml").absolutePath,
@@ -1088,9 +1107,7 @@ class RuntimeController private constructor(private val app: Context) : DshProce
             // uncaught throw here would kill the service (and the app) instead.
             log("[dsh-app] lxc engine launch failed: ${e.javaClass.simpleName}: ${e.message}", "system")
             publishStartupFailure(e.message ?: e.javaClass.simpleName, ownerReleased = true)
-            return false
         }
-        return true
     }
 
     @Synchronized private fun lxcReady(baseUrl: String, token: String) {

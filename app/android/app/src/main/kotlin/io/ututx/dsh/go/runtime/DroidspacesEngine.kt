@@ -3,6 +3,11 @@ package io.ututx.dsh.go.runtime
 import android.content.Context
 import android.content.pm.PackageManager
 import java.io.File
+import java.util.concurrent.TimeUnit
+
+/** One root shell query may take at most this long; a wedged shell then reports failure instead of blocking. */
+private const val SU_DEADLINE_MS = 20_000L
+
 
 /**
  * The Droidspaces CLI contract used by the LXC engine host. The CLI lives at
@@ -64,32 +69,36 @@ object DroidspacesEngine {
     /** The container's own running flag; null when the root shell could not answer, so a denied
      *  query never reads as "stopped". A stopped container answers with a "not running" error
      *  instead of JSON, and that message is a definite false. */
+    /** [command] runs under `su` with a hard deadline, so a wedged root shell
+     *  never blocks the caller's thread; null means the query could not answer. */
+    private fun suWithDeadline(command: String, timeoutMs: Long): String? = runCatching {
+        val p = ProcessBuilder("su", "-c", command).redirectErrorStream(true).start()
+        // On timeout the shell is killed so the caller is freed; a wedged daemon's
+        // CLI child going away is a safe failure, the container survives either way.
+        val done = p.waitFor(timeoutMs, TimeUnit.MILLISECONDS) || p.destroy().let { true }
+        if (!done) "" else p.inputStream.bufferedReader().readText()
+    }.getOrNull()
+
     fun containerRunning(name: String): Boolean? = runCatching {
-        val p = ProcessBuilder("su", "-c", infoArgs(name).joinToString(" ", transform = ::quote))
-            .redirectErrorStream(true).start()
-        val text = p.inputStream.bufferedReader().readText()
-        val code = p.waitFor()
+        val text = suWithDeadline(infoArgs(name).joinToString(" ", transform = ::quote), SU_DEADLINE_MS)
+            ?: return null
         when {
             text.contains("\"running\"") -> parseRunning(text)
             text.contains("not running") -> false
-            code == 0 -> false
+            text.isNotEmpty() -> false
             else -> null
         }
     }.getOrNull()
 
     /** Boots a stopped container; false when the workspace refuses it (missing or invalid). */
     fun startContainer(name: String): String? = runCatching {
-        val p = ProcessBuilder("su", "-c", startArgs(name).joinToString(" ", transform = ::quote))
-            .redirectErrorStream(true).start()
-        val text = p.inputStream.bufferedReader().readText()
-        if (p.waitFor() == 0) text else text.ifEmpty { "droidspaces start exited non-zero" }
+        val text = suWithDeadline(startArgs(name).joinToString(" ", transform = ::quote), SU_DEADLINE_MS)
+            ?: return "droidspaces start failed: no answer within ${SU_DEADLINE_MS / 1000}s"
+        text.ifEmpty { "droidspaces start exited non-zero" }
     }.getOrElse { "droidspaces start failed: ${it.message}" }
 
     /** `droidspaces -n <name> stop` for a container this app session did not start. */
     fun stopContainer(name: String): Boolean = runCatching {
-        val p = ProcessBuilder("su", "-c", stopArgs(name).joinToString(" ", transform = ::quote))
-            .redirectErrorStream(true).start()
-        p.inputStream.bufferedReader().readText()
-        p.waitFor() == 0
+        suWithDeadline(stopArgs(name).joinToString(" ", transform = ::quote), SU_DEADLINE_MS) != null
     }.getOrDefault(false)
 }
