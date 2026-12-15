@@ -15,27 +15,39 @@ bool isLocalStartupFailure(RuntimeStatus status) =>
     (status.phase == RuntimePhase.stopping || status.phase == RuntimePhase.error) &&
     (status.error?.trim().startsWith('start failed:') ?? false);
 
-/// The external container holds the engine while this session did not start it:
-/// Droidspaces keeps the container alive across app restarts, so the app's own
-/// phase says stopped while the engine is actually up.
+/// How the local engine's state reads in the UI. Colour is never the
+/// only signal: every dot comes with one of these labels.
+/// The phase as one engine host sees it: only the engine on that host
+/// counts. The other host running leaves this one at its stopped state.
+RuntimePhase hostPhase(RuntimeStatus status, {required bool external}) =>
+    status.lxcEngineEnabled == external ? status.phase : RuntimePhase.installed;
+
+/// The external container holds the engine while this session did not start
+/// it: Droidspaces keeps the container alive across app restarts, so the
+/// app's own phase says stopped while the engine is actually up.
 bool externalEngineUp(RuntimeStatus status) =>
     status.lxcEngineEnabled &&
     status.lxcContainerRunning &&
     status.phase == RuntimePhase.installed;
 
-/// How the local engine's state reads in the UI. Colour is never the
-/// only signal: every dot comes with one of these labels.
 class EngineStatusView {
   const EngineStatusView(this.tone, this.label);
 
   final StatusTone tone;
   final String label;
 
-  factory EngineStatusView.of(LocalRuntimeState state) {
+  factory EngineStatusView.of(LocalRuntimeState state, {bool external = false}) {
     final status = state.status;
+    // This view describes one host's engine; the shared phase must be
+    // narrowed to it before any label or tone is derived.
+    final narrowed = hostPhase(status, external: external);
+    // The container outlives this session: while it holds the engine, the
+    // phase reads as running on either host's view.
+    final phase = externalEngineUp(status) || narrowed == RuntimePhase.running
+        ? RuntimePhase.running
+        : narrowed;
     if (!state.available) return EngineStatusView(StatusTone.idle, appL10n.localEnvUnsupported);
     final startupFailure = isLocalStartupFailure(status);
-    final phase = externalEngineUp(status) ? RuntimePhase.running : status.phase;
     return switch (phase) {
       RuntimePhase.notInstalled => EngineStatusView(StatusTone.idle, appL10n.phoneEngineNotInstalled),
       RuntimePhase.installing => EngineStatusView(
