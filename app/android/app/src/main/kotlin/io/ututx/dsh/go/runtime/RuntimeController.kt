@@ -995,6 +995,10 @@ class RuntimeController private constructor(private val app: Context) : DshProce
 
     @Synchronized private fun startLxcRun(): Boolean {
         val name = lxcName()
+        // The container's dsh picks its own port (0 = ephemeral): the phone's
+        // loopback is shared with the internal host engine, so a fixed port can
+        // collide with it; the real port is read from dsh's URL (see LxcEngineProcess).
+        val port = 0
         // A container this session did not start may already hold an engine on a
         // port and token the app never saw: restart it so this run owns the engine
         // the UI will talk to. A stopped container must be booted first, because
@@ -1022,9 +1026,6 @@ class RuntimeController private constructor(private val app: Context) : DshProce
                 Thread.sleep(1000)
             }
         }
-        // The container shares the host network, so the port the engine
-        // listens on inside the container IS the host port the app probes.
-        val port = DshProcess.pickPort()
         // The proot-only env keys carry placeholders; drop them, keep the app's keys.
         val guestEnv = manifest.launchEnv.filter { !it.value.contains('{') } + pendingEnv
         val template = if (manifest.launchLxcArgv.isNotEmpty()) manifest.launchLxcArgv

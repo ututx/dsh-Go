@@ -26,6 +26,8 @@ class LxcEngineProcess(
 ) {
     private val redactor = LogRedactor()
     @Volatile private var process: Process? = null
+    /** The port dsh actually bound, read from its "dsh web:" URL (--port 0 lets dsh pick). */
+    @Volatile private var detectedPort: Int? = null
     @Volatile private var readyReported = false
     @Volatile private var stopping = false
 
@@ -123,7 +125,9 @@ class LxcEngineProcess(
         val match = TOKEN_URL.find(line) ?: return
         val token = TOKEN_PARAM.find(match.value)?.groupValues?.get(1) ?: return
         readyReported = true
-        val base = "http://127.0.0.1:$port"
+        val reported = Regex("""127\.0\.0\.1:(\d+)""").find(match.value)?.groupValues?.get(1)
+        if (reported != null) detectedPort = reported.toInt()
+        val base = "http://127.0.0.1:${detectedPort ?: port}"
         thread(name = "dsh-lxc-ready", isDaemon = true) {
             val deadline = System.currentTimeMillis() + 90_000
             var delayMs = 20L
@@ -144,7 +148,7 @@ class LxcEngineProcess(
     }
 
     private fun canConnect(): Boolean = runCatching {
-        Socket("127.0.0.1", port).use { it.soTimeout = 1000; true }
+        Socket("127.0.0.1", detectedPort ?: port).use { it.soTimeout = 1000; true }
     }.isSuccess
 
     companion object {
