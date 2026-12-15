@@ -287,7 +287,7 @@ class RuntimePlugin :
             }
             "setLxcEngine" -> {
                 try {
-                    controller.setLxcEngine(call.argument<Boolean>("enabled") == true)
+                    ensureController().setLxcEngine(call.argument<Boolean>("enabled") == true)
                     result.success(null)
                 } catch (error: IllegalStateException) {
                     result.error("launch_method_unavailable", error.message, null)
@@ -295,22 +295,21 @@ class RuntimePlugin :
             }
             "setLxcContainerName" -> {
                 try {
-                    controller.setLxcContainerName(call.argument<String>("name") ?: "")
+                    ensureController().setLxcContainerName(call.argument<String>("name") ?: "")
                     result.success(null)
                 } catch (error: IllegalStateException) {
                     result.error("container_name_invalid", error.message, null)
                 }
             }
-            "listLxcContainers" -> result.success(controller.lxcContainers())
+            "listLxcContainers" -> result.success(ensureController().lxcContainers())
             "setLxcLaunchCmd" -> {
                 try {
-                    controller.setLxcLaunchCmd(call.argument<String>("cmd") ?: "")
+                    ensureController().setLxcLaunchCmd(call.argument<String>("cmd") ?: "")
                     result.success(null)
                 } catch (error: IllegalStateException) {
                     result.error("container_name_invalid", error.message, null)
                 }
             }
-            "failureLog" -> result.success(controller.failureLog())
             "failureLog" -> result.success(ensureController().failureLog())
             "batteryExempt" -> {
                 val pm = appContext.getSystemService(Context.POWER_SERVICE) as PowerManager

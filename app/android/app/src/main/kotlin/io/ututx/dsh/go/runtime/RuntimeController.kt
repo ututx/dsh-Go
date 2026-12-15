@@ -79,7 +79,6 @@ class RuntimeController private constructor(private val app: Context) : DshProce
     private val initialProbe = InitialProbeGate()
     internal val isInitialProbeReady: Boolean get() = initialProbe.isReady
     @Volatile private var process: DshProcess? = null
-    /** The engine running in a Droidspaces container instead of a local PRoot process. */
     @Volatile private var lxcProcess: LxcEngineProcess? = null
     /** Droidspaces' own view of the container: it outlives this app session, so the phase alone
      *  cannot say whether the engine is up. Polled while this session is not running it. */
@@ -234,14 +233,14 @@ class RuntimeController private constructor(private val app: Context) : DshProce
             "tawcEngineEnabled" to tawc.enabled,
             "tawcEngineAvailable" to tawc.available,
             "tawcEngineActive" to (process?.executionMode == "tawcroot"),
-            "tawcRecoveryAvailable" to (failure?.prootCompatibilityFailure == true && !currentModeSafe() &&
-                tawc.saved != true && tawc.available),
             "lxcEngineEnabled" to lxc().enabled,
             "lxcEngineAvailable" to lxc().available,
             "lxcEngineActive" to (lxcProcess != null),
             "lxcContainerRunning" to (lxcProcess != null || lxcContainerRunning),
             "lxcContainerName" to lxcName(),
             "lxcLaunchCmd" to lxcCmd(),
+            "tawcRecoveryAvailable" to (failure?.prootCompatibilityFailure == true && !currentModeSafe() &&
+                tawc.saved != true && tawc.available),
             "currentExecutionMode" to process?.executionMode,
             "launchSelectedMode" to lastLaunch?.selectedMode,
             "launchSpawned" to (lastLaunch?.spawned == true),
@@ -278,35 +277,6 @@ class RuntimeController private constructor(private val app: Context) : DshProce
     /**
      * An App-local option, on by default; a running process never changes its execution world.
      * Any explicit choice also forgets an earlier failed Direct launch, so turning it on tries again.
-     */
-    @Synchronized fun setDirectEngine(enabled: Boolean) {
-        check(process == null && phase !in setOf(Phase.STARTING, Phase.RUNNING, Phase.STOPPING, Phase.INSTALLING) && !resetting &&
-            !(lxc().enabled && lxcContainerRunning)) { "stop the engine before changing its launch method" }
-        check(!enabled || directEngineAvailable()) { "this bundled runtime does not support direct launch" }
-        val edit = prefs.edit().putBoolean(K_DIRECT_ENGINE, enabled).remove(K_DIRECT_FAILED)
-        if (enabled) edit.putBoolean(K_TAWC_ENGINE, false)
-        edit.apply()
-        emitStatus()
-    }
-
-    /**
-     * The tawcroot launch, on by default; same rules as [setDirectEngine]. Only one
-     * of the two is on at a time. Turning it on forgets an earlier failed tawcroot start.
-     */
-    @Synchronized fun setTawcEngine(enabled: Boolean) {
-        check(process == null && phase !in setOf(Phase.STARTING, Phase.RUNNING, Phase.STOPPING, Phase.INSTALLING) && !resetting &&
-            !(lxc().enabled && lxcContainerRunning)) { "stop the engine before changing its launch method" }
-        check(!enabled || tawcEngineUnavailable() == null) { "this build does not include tawcroot" }
-        val edit = prefs.edit().putBoolean(K_TAWC_ENGINE, enabled).remove(K_TAWC_FAILED)
-        if (enabled) edit.putBoolean(K_DIRECT_ENGINE, false)
-        edit.apply()
-        emitStatus()
-    }
-
-    /**
-     * The LXC engine host: the DSH engine runs in a Droidspaces container (`droidspaces -n
-     * <name> run`) instead of a local PRoot. Needs the Droidspaces backend installed and a
-     * root shell; the container itself is created and provisioned in the Droidspaces app.
      */
     private fun lxcName(): String =
         prefs.getString(K_LXC_NAME, DroidspacesEngine.DEFAULT_CONTAINER).orEmpty()
@@ -374,6 +344,28 @@ class RuntimeController private constructor(private val app: Context) : DshProce
             "stop the engine before changing the launch command"
         }
         prefs.edit().putString(K_LXC_CMD, cmd.trim()).apply()
+        emitStatus()
+    }
+
+    @Synchronized fun setDirectEngine(enabled: Boolean) {
+        check(process == null && phase !in setOf(Phase.STARTING, Phase.RUNNING, Phase.STOPPING, Phase.INSTALLING) && !resetting) { "stop the engine before changing its launch method" }
+        check(!enabled || directEngineAvailable()) { "this bundled runtime does not support direct launch" }
+        val edit = prefs.edit().putBoolean(K_DIRECT_ENGINE, enabled).remove(K_DIRECT_FAILED)
+        if (enabled) edit.putBoolean(K_TAWC_ENGINE, false)
+        edit.apply()
+        emitStatus()
+    }
+
+    /**
+     * The tawcroot launch, on by default; same rules as [setDirectEngine]. Only one
+     * of the two is on at a time. Turning it on forgets an earlier failed tawcroot start.
+     */
+    @Synchronized fun setTawcEngine(enabled: Boolean) {
+        check(process == null && phase !in setOf(Phase.STARTING, Phase.RUNNING, Phase.STOPPING, Phase.INSTALLING) && !resetting) { "stop the engine before changing its launch method" }
+        check(!enabled || tawcEngineUnavailable() == null) { "this build does not include tawcroot" }
+        val edit = prefs.edit().putBoolean(K_TAWC_ENGINE, enabled).remove(K_TAWC_FAILED)
+        if (enabled) edit.putBoolean(K_DIRECT_ENGINE, false)
+        edit.apply()
         emitStatus()
     }
 
@@ -527,7 +519,7 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         mode: String? = null,
         visualReplies: Boolean = pendingVisualReplies,
     ) {
-        if (!lxc().enabled) safShare.state.requireRuntimeAvailable()
+        safShare.state.requireRuntimeAvailable()
         pendingPhoneStorage = phoneStorage
         pendingVisualReplies = visualReplies
         if (phase == Phase.RUNNING || phase == Phase.STARTING) {
@@ -793,6 +785,7 @@ class RuntimeController private constructor(private val app: Context) : DshProce
                 false
             }
         }
+
         serviceRecovery.beginRun()
         lastLaunch = null
         val problem = try {
@@ -962,11 +955,44 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         return true
     }
 
-    /**
-     * LXC engine host: the manifest's launch argv runs inside the Droidspaces container
-     * `droidspaces -n <name> run`. Guest env placeholders in the argv are expanded to the
-     * container's own paths; the engine reads its token from argv exactly as in PRoot.
-     */
+    @Synchronized internal fun stopProcess(expectedGeneration: Int? = null, expectedOwner: String? = null): Boolean {
+        // An automatic stop can arrive after a new request but before its START is consumed.
+        // Check under the same monitor that accepts starts and advances runGen.
+        if (!RuntimeServiceRecovery.acceptsStop(expectedGeneration, runGen, expectedOwner, serviceRecovery.stopOwner)) return false
+        if (phase == Phase.INSTALLING) return false
+        LaunchStart.cancelPending()
+        serviceRecovery.clear()
+        stopGen = runGen
+        val p = process
+        if (p == null) {
+            if (phase == Phase.STARTING) {
+                // The launch is still queued on the worker: finish the stop behind it.
+                setPhase(Phase.STOPPING)
+                worker.execute {
+                    val launched = process
+                    if (launched != null) launched.stop() else if (!resetting && phase == Phase.STOPPING) setPhase(Phase.INSTALLED)
+                }
+            } else if (lxc().enabled && lxcContainerRunning) {
+                // The container outlives this session: stopping means stopping the
+                // container, not only flipping this app's phase.
+                setPhase(Phase.STOPPING)
+                worker.execute {
+                    val stopped = DroidspacesEngine.stopContainer(lxcName())
+                    lxcContainerRunning = false
+                    log("[dsh-app] lxc container: ${if (stopped) "stopped" else "stop failed"}", "system")
+                    if (!resetting && phase == Phase.STOPPING) setPhase(Phase.INSTALLED)
+                }
+            } else if (!resetting && phase != Phase.NOT_INSTALLED && phase != Phase.ERROR) {
+                // Keep ERROR: the service's own stop after a crash must not hide the failure.
+                setPhase(Phase.INSTALLED)
+            }
+            return true
+        }
+        setPhase(Phase.STOPPING)
+        p.stop()
+        return true
+    }
+
     @Synchronized private fun startLxcRun(): Boolean {
         val name = lxcName()
         // A container this session did not start may already hold an engine on a
@@ -1100,52 +1126,6 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         }
     }
 
-    @Synchronized internal fun stopProcess(expectedGeneration: Int? = null, expectedOwner: String? = null): Boolean {
-        // An automatic stop can arrive after a new request but before its START is consumed.
-        // Check under the same monitor that accepts starts and advances runGen.
-        if (!RuntimeServiceRecovery.acceptsStop(expectedGeneration, runGen, expectedOwner, serviceRecovery.stopOwner)) return false
-        if (phase == Phase.INSTALLING) return false
-        LaunchStart.cancelPending()
-        serviceRecovery.clear()
-        stopGen = runGen
-        val p = process
-        if (p == null && lxcProcess == null) {
-            if (phase == Phase.STARTING) {
-                // The launch is still queued on the worker: finish the stop behind it.
-                setPhase(Phase.STOPPING)
-                worker.execute {
-                    val launched = process
-                    if (launched != null) launched.stop() else if (!resetting && phase == Phase.STOPPING) setPhase(Phase.INSTALLED)
-                }
-            } else if (lxc().enabled && lxcContainerRunning) {
-                // The container outlives this session: stopping means stopping the
-                // container, not only flipping this app's phase.
-                setPhase(Phase.STOPPING)
-                worker.execute {
-                    val stopped = DroidspacesEngine.stopContainer(lxcName())
-                    lxcContainerRunning = false
-                    log("[dsh-app] lxc container: ${if (stopped) "stopped" else "stop failed"}", "system")
-                    if (!resetting && phase == Phase.STOPPING) setPhase(Phase.INSTALLED)
-                }
-            } else if (!resetting && phase != Phase.NOT_INSTALLED && phase != Phase.ERROR) {
-                // Keep ERROR: the service's own stop after a crash must not hide the failure.
-                setPhase(Phase.INSTALLED)
-            }
-            return true
-        }
-        setPhase(Phase.STOPPING)
-        if (p != null) {
-            p.stop()
-        } else {
-            // No local process to reap: stop the container's engine run.
-            worker.execute {
-                lxcProcess?.stopContainer()
-                lxcContainerRunning = false
-            }
-        }
-        return true
-    }
-
     /** The default network changed: point the guest's resolv.conf at its DNS. */
     internal fun refreshDns(watch: NetworkAccess.Watch, properties: LinkProperties) {
         val gen = runGen
@@ -1195,8 +1175,6 @@ class RuntimeController private constructor(private val app: Context) : DshProce
                     p.stop()
                     check(p.awaitExit(15_000)) { "runtime stop incomplete; retry reset after cleanup" }
                 }
-                lxcProcess?.stopContainer()
-                lxcProcess = null
                 // A finished waiter may have reported incomplete cleanup. Captured identities
                 // outlive its launcher; do not retire their rootfs while any still remain.
                 val cleanup = DshProcess(app, manifest, installer.rootfs, this).reapStrays()
@@ -1324,7 +1302,6 @@ class RuntimeController private constructor(private val app: Context) : DshProce
             }
         }
     }
-
 
     /** Currently enabled third-party bundles in profile `web` (read-only preview). */
     fun thirdPartyPlugins(onDone: (List<String>) -> Unit) {
@@ -1764,6 +1741,8 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         }
     }
 
+
+
     private fun emit(event: Map<String, Any?>) {
         val targets = synchronized(sinks) { sinks.toList() }
         if (targets.isEmpty()) return
@@ -1794,8 +1773,6 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         private const val LATEST_FAILURE_LOG = "failure-latest.log"
 
         @Volatile private var instance: RuntimeController? = null
-
-        @Volatile private var instance: RuntimeController? = null
         private val prewarmExecutor by lazy {
             Executors.newSingleThreadExecutor { r -> Thread(r, "dsh-runtime-init").apply { isDaemon = true } }
         }
@@ -1824,7 +1801,6 @@ class RuntimeController private constructor(private val app: Context) : DshProce
             }
     }
 }
-
 
 /**
  * Serializes cold-start disk/manifest readiness off the main thread so first status reads
@@ -1865,6 +1841,7 @@ internal class InitialProbeGate {
         runCatching { readyLatch.await() }
     }
 }
+
 /** The same accepted local failure while cleaning, after exit, or while reset still owns the disk. */
 internal data class StartupFailureState(val error: String, val phase: RuntimeController.Phase) {
     companion object {
