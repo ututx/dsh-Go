@@ -41,7 +41,12 @@ class _ExternalEngineSettingsState extends ConsumerState<ExternalEngineSettings>
     final l10n = context.l10n;
     // This page manages the external host only: its own phase, whatever the
     // internal engine is doing; hostPhase narrows the shared phase to it.
-    final externalPhase = hostPhase(status, external: true);
+    // The container outlives this session: while it holds the engine, this
+    // page's own phase reads as running even though this app did not start it.
+    final ownPhase = hostPhase(status, external: true);
+    final externalPhase = externalEngineUp(status) || ownPhase == RuntimePhase.running
+        ? RuntimePhase.running
+        : ownPhase;
     final stopped = !externalPhase.isBusy && externalPhase != RuntimePhase.running;
     final running = externalPhase == RuntimePhase.running;
     // The Droidspaces backend must exist; the engine then runs in the container.
