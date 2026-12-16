@@ -30282,12 +30282,6 @@ abstract class L10n {
   /// **'保存'**
   String get phoneLxcCmdSave;
 
-  /// No description provided for @phoneLxcCmdRequired.
-  ///
-  /// In zh, this message translates to:
-  /// **'启动命令不能为空'**
-  String get phoneLxcCmdRequired;
-
   /// No description provided for @phoneLaunchTawcroot.
   ///
   /// In zh, this message translates to:

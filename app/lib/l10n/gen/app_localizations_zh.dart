@@ -16236,9 +16236,6 @@ class L10nZh extends L10n {
   String get phoneLxcCmdSave => '保存';
 
   @override
-  String get phoneLxcCmdRequired => '启动命令不能为空';
-
-  @override
   String get phoneLaunchTawcroot => 'tawcroot';
 
   @override

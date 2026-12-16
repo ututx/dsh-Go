@@ -294,10 +294,6 @@ class _ExternalEngineSettingsState extends ConsumerState<ExternalEngineSettings>
       initial: ref.read(localRuntimeProvider).status.lxcLaunchCmd ?? '',
       caption: context.l10n.phoneLxcCmdHint,
       confirm: context.l10n.phoneLxcCmdSave,
-      validate: (name) {
-        if (name.isEmpty) return context.l10n.phoneLxcCmdRequired;
-        return null;
-      },
     );
     if (text == null) return;
     setState(() => _saving = true);

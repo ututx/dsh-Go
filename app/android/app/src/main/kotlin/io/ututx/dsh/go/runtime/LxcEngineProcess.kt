@@ -41,7 +41,13 @@ class LxcEngineProcess(
         // /system/bin/sh parses the quoted words itself.
         val script = File(context.cacheDir, "lxc-run.sh")
         script.writeText(
-            "#!/system/bin/sh\n" + credentialsSync() + "exec " +
+            "#!/system/bin/sh\n" +
+                // A container outlives failed runs: their dsh can still hold the
+                // port (dsh reads --port 0 as its default), so clear them before
+                // this run — pkill inside is a plain process command, not the
+                // container's stop/start the workspace refuses.
+                "pkill -f 'dsh web' 2>/dev/null; pkill -f '/usr/local/bin/dsh' 2>/dev/null\n" +
+                credentialsSync() + "exec " +
                 DroidspacesEngine.runArgs(container, runCommand).joinToString(" ", transform = DroidspacesEngine::quote),
         )
         script.setExecutable(true)

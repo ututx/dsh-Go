@@ -714,7 +714,6 @@
   "phoneLxcCmdTitle": "启动命令",
   "phoneLxcCmdHint": "容器内启动 dsh 的命令；留空用默认。",
   "phoneLxcCmdSave": "保存",
-  "phoneLxcCmdRequired": "启动命令不能为空",
   "phoneLaunchTawcroot": "tawcroot",
   "phoneTawcLaunchFailed": "tawcroot 未启动成功",
   "phoneTawcUnsupported": "这次的启动参数 tawcroot 还不支持，暂用兼容启动",

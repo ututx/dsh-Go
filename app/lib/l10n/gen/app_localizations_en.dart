@@ -17094,9 +17094,6 @@ class L10nEn extends L10n {
   String get phoneLxcCmdSave => 'Save';
 
   @override
-  String get phoneLxcCmdRequired => 'The launch command must not be empty';
-
-  @override
   String get phoneLaunchTawcroot => 'tawcroot';
 
   @override

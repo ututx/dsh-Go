@@ -5028,7 +5028,6 @@
   "phoneLxcCmdTitle": "Launch command",
   "phoneLxcCmdHint": "The command that starts dsh inside the container; empty keeps the default.",
   "phoneLxcCmdSave": "Save",
-  "phoneLxcCmdRequired": "The launch command must not be empty",
   "phoneLaunchTawcroot": "tawcroot",
   "phoneTawcLaunchFailed": "tawcroot failed to start",
   "phoneTawcUnsupported": "This start’s settings aren’t supported by tawcroot yet, compatible launch for now",
