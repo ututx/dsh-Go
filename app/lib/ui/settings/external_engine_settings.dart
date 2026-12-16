@@ -252,25 +252,16 @@ class _ExternalEngineSettingsState extends ConsumerState<ExternalEngineSettings>
   }
 
   Future<void> _renameLxcContainer() async {
-    final bridge = ref.read(runtimeBridgeProvider);
-    final detected = await bridge.listLxcContainers();
-    if (!mounted) return;
-    final chosen = detected.isEmpty
-        ? null
-        : await showAppDialog<String>(
-            context: context,
-            builder: (_) => _ContainerPicker(containers: detected),
-          );
-    if (!mounted) return;
-    final text = chosen ??
-        await showTextPrompt(
+    // The name is a plain editable entry: open the editor at once; a wedged
+    // root-shell enumeration must never delay or freeze the tap.
+    final text = await showTextPrompt(
       context,
       title: context.l10n.phoneLxcContainerTitle,
       initial: ref.read(localRuntimeProvider).status.lxcContainerName ?? '',
       hint: 'dsh',
       validate: (name) {
         if (name.isEmpty) return context.l10n.phoneLxcContainerNameRequired;
-        if (!RegExp(r'^[A-Za-z0-9._\- ]+$').hasMatch(name)) {
+        if (!RegExp(r'^[A-Za-z0-9._\\- ]+$').hasMatch(name)) {
           return context.l10n.phoneLxcContainerNameInvalid;
         }
         return null;
@@ -279,7 +270,7 @@ class _ExternalEngineSettingsState extends ConsumerState<ExternalEngineSettings>
     if (text == null || text.trim().isEmpty) return;
     setState(() => _saving = true);
     try {
-      await bridge.setLxcContainerName(text.trim());
+      await ref.read(runtimeBridgeProvider).setLxcContainerName(text.trim());
     } catch (_) {
       if (mounted) showBriefNotice(context, context.l10n.phoneDirectChangeFailed);
     } finally {
@@ -440,37 +431,6 @@ class _Capsule extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// Lists the containers this device has, one row per name; picking one
-/// resolves to it. Cancel resolves to null, and the caller falls back to
-/// the manual field.
-class _ContainerPicker extends StatelessWidget {
-  const _ContainerPicker({required this.containers});
-
-  final List<String> containers;
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final name in containers)
-            ListTile(
-              title: Text(name),
-              onTap: () => Navigator.of(context).pop(name),
-            ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(null),
-          child: Text(context.l10n.commonCancel),
-        ),
-      ],
     );
   }
 }
