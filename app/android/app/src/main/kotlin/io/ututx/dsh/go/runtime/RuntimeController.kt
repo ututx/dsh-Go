@@ -1036,7 +1036,19 @@ class RuntimeController private constructor(private val app: Context) : DshProce
             it.replace("{ROOTFS}", "/").replace("{TMP}", "/tmp").replace("{PORT}", port.toString())
         }
         check(argv.isNotEmpty()) { "runtime manifest has no launch.argv" }
-        return argv
+        // A custom launch command may still pin a port; the container shares the
+        // phone's loopback with the internal engine, so 0 lets dsh pick one and
+        // this app reads the real port from its URL.
+        val out = ArrayList<String>(argv.size)
+        var portValue = false
+        for (arg in argv) {
+            if (portValue && arg.isNotEmpty() && arg.all { it.isDigit() }) out.add("0")
+            else {
+                portValue = arg == "--port"
+                out.add(arg)
+            }
+        }
+        return out
     }
 
     /** Boots/takes over the container and runs [argv] in it, off the start monitor. */
@@ -1046,34 +1058,21 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         // port and token the app never saw: restart it so this run owns the engine
         // the UI will talk to. A stopped container must be booted first, because
         // `droidspaces run` refuses to start one ("not running or invalid").
-        when (DroidspacesEngine.containerRunning(name)) {
-            true -> {
-                log("[dsh-app] lxc container already running; restarting it for this session", "system")
-                DroidspacesEngine.stopContainer(name)
-                lxcContainerRunning = false
-            }
-            false -> {
-                log("[dsh-app] lxc container: starting it for this session", "system")
-                log("[dsh-app] lxc container: boot result: ${DroidspacesEngine.startContainer(name)}", "system")
-                // Give the container a moment to come up, then run anyway: a
-                // `run` on a container still booting starts its command as soon as
-                // it is ready, and waiting any longer stalls the start page.
-                var up = false
-                repeat(6) {
-                    if (DroidspacesEngine.containerRunning(name) == true) up = true
-                    else Thread.sleep(500)
-                }
-                if (!up) log("[dsh-app] lxc container: still not up after 3s; running anyway", "system")
-            }
-            // Unknown state: a stale engine may still hold the port (the container
-            // outlives us), so stop it before running — stopping a stopped
-            // container just reports an error, nothing is lost.
-            null -> {
-                log("[dsh-app] lxc container: state unknown; stopping before this run", "system")
-                DroidspacesEngine.stopContainer(name)
-                Thread.sleep(1000)
-            }
+        // Take ownership of the container this engine owns: stop whatever is in
+        // it (a stopped container only reports an error), then boot it — the
+        // state query can lie (error text read as "stopped"), and a stale engine
+        // in the container would otherwise keep holding the port.
+        log("[dsh-app] lxc container: taking ownership (stop existing run)", "system")
+        DroidspacesEngine.stopContainer(name)
+        log("[dsh-app] lxc container: boot result: ${DroidspacesEngine.startContainer(name)}", "system")
+        // Give the container a moment to come up, then run anyway: a `run`
+        // on a container still booting starts its command as soon as it is ready.
+        var up = false
+        repeat(6) {
+            if (DroidspacesEngine.containerRunning(name) == true) up = true
+            else Thread.sleep(500)
         }
+        if (!up) log("[dsh-app] lxc container: still not up after 3s; running anyway", "system")
         // The container's /opt/dsh carries its own dsh-web.patch.yml for phone control
         // when provisioned in Droidspaces; the app's PRoot rootfs overlays are not shared with it.
         baseUrl = null

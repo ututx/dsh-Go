@@ -85,8 +85,7 @@ object DroidspacesEngine {
         when {
             text.contains("\"running\"") -> parseRunning(text)
             text.contains("not running") -> false
-            text.isNotEmpty() -> false
-            else -> null
+            else -> null  // error text is not proof of a stopped container
         }
     }.getOrNull()
 
