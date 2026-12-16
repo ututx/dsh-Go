@@ -41,18 +41,6 @@ object DroidspacesEngine {
      * file read cannot see the root-only workspace, so the root shell lists it. */
     /** Names of the running containers: the CLI enumerates them (the app's own
      *  file read cannot see the root-only workspace). */
-    fun listContainers(): List<String> = runCatching {
-        val text = suWithDeadline("${CLI} show --json", SU_DEADLINE_MS) ?: return emptyList()
-        if (text.trim().startsWith("{")) {
-            val names = mutableListOf<String>()
-            text.lineSequence().forEach { line ->
-                Regex("""\"name\"\s*:\s*\"([^\"]+)\"""").find(line)?.let { names += it.groupValues[1] }
-            }
-            names
-        } else text.lineSequence().filter { it.isNotBlank() }.toList()
-    }.getOrDefault(emptyList())
-
-    /** One root shell command: `su -c '<quoted args joined by spaces>'`. */
     fun suCommand(args: List<String>): String =
         "su -c " + args.joinToString(" ", transform = ::quote)
 
@@ -67,6 +55,19 @@ object DroidspacesEngine {
     /** `droidspaces info --json` reports the container as running; absent key means not running. */
     fun parseRunning(json: String): Boolean =
         Regex(""""running"\s*:\s*true""").containsMatchIn(json)
+
+    /** Names of the running containers (Droidspaces v7.5.0 `show`); the hint
+     *  under the container-name tile shows them. */
+    fun listContainers(): List<String> = runCatching {
+        val text = suWithDeadline("$CLI show --json", SU_DEADLINE_MS) ?: return emptyList()
+        if (text.trim().startsWith("{")) {
+            val names = mutableListOf<String>()
+            text.lineSequence().forEach { line ->
+                Regex("""\"name\"\s*:\s*\"([^\"]+)\"""").find(line)?.let { names += it.groupValues[1] }
+            }
+            names
+        } else text.lineSequence().filter { it.isNotBlank() }.toList()
+    }.getOrDefault(emptyList())
 
     /** [command] runs under `su` with a hard deadline, so a wedged root shell
      *  never blocks the caller's thread; null means the query could not answer. */
@@ -90,6 +91,32 @@ object DroidspacesEngine {
             else -> null
         }
     }.getOrNull()
+
+    /** Boots the container with its official start command (`droidspaces start`),
+     *  resolving the rootfs from the Droidspaces workspace when the CLI needs it. */
+    fun startContainer(name: String): String? = runCatching {
+        val rootfs = findRootfs(name)
+        val command = if (rootfs != null)
+            "$CLI -n ${quote(name)} -r ${quote(rootfs)} start"
+        else "$CLI -n ${quote(name)} start"
+        suWithDeadline(command, SU_DEADLINE_MS) ?: "droidspaces start failed: no answer"
+    }.getOrElse { "droidspaces start failed: ${it.message}" }
+
+    /** The container's rootfs subdirectory inside the Droidspaces workspace, so
+     *  `start -r` can target it; null when the layout cannot be read. */
+    private fun findRootfs(name: String): String? {
+        val dir = "/data/local/Droidspaces/Containers/$name"
+        val subdirs = suWithDeadline("ls -p $dir 2>/dev/null", SU_DEADLINE_MS)
+            ?.lineSequence()?.map { it.trim() }?.filter { it.endsWith("/") }?.joinToString(" ") ?: return null
+        if (subdirs.isBlank()) return null
+        for (sub in subdirs.split(" ")) {
+            val candidate = sub.trim().trimEnd('/')
+            if (candidate.isEmpty()) continue
+            val probe = suWithDeadline("ls $dir/$candidate/usr/bin 2>/dev/null", SU_DEADLINE_MS) ?: continue
+            if (probe.isNotBlank()) return "$candidate/"
+        }
+        return null
+    }
 
     /** `droidspaces -n <name> stop` for a container this app session did not start. */
     fun stopContainer(name: String): Boolean = runCatching {

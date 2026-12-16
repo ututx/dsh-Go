@@ -307,6 +307,7 @@ class RuntimePlugin :
             "listLxcContainers" -> listExecutor.execute {
                 result.success(ensureController().lxcContainers())
             }
+            "listLxcContainers" -> result.success(ensureController().lxcContainers())
             "setLxcLaunchCmd" -> {
                 try {
                     ensureController().setLxcLaunchCmd(call.argument<String>("cmd") ?: "")

@@ -307,16 +307,14 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         emitStatus()
     }
 
-    /** The Droidspaces containers this device has set up, for the container picker.
-     * Failures are logged: the workspace is root-only, so a denied shell
-     * must say why instead of silently listing nothing. */
+    /** The containers this device has, for the name tile's hint. Failures are
+     *  logged: a denied root shell must say why instead of listing nothing. */
     fun lxcContainers(): List<String> = runCatching {
         DroidspacesEngine.listContainers()
     }.onFailure {
         log("[dsh-app] container list failed: ${it.javaClass.simpleName}: ${it.message}", "system")
     }.getOrDefault(emptyList())
 
-    /** A user-made engine command for the container; null falls back to the manifest. */
     private fun lxcCmd(): String? =
         prefs.getString(K_LXC_CMD, null)?.takeIf { it.isNotBlank() }
 
@@ -1055,24 +1053,24 @@ class RuntimeController private constructor(private val app: Context) : DshProce
     /** Boots/takes over the container and runs [argv] in it, off the start monitor. */
     private fun startLxcRun(argv: List<String>) {
         val name = lxcName()
-        // A container this session did not start may already hold an engine on a
-        // port and token the app never saw: restart it so this run owns the engine
-        // the UI will talk to. A stopped container must be booted first, because
-        // `droidspaces run` refuses to start one ("not running or invalid").
-        // The CLI cannot start a container from here (no rootfs target) and
-        // `run` refuses one that is down, so a stopped container fails with a
-        // pointer to the Droidspaces app instead of a wedged start.
+        // The official container start: boot the container itself with its
+        // official command, then run the engine in it. A stopped container
+        // refuses `run`, so start first.
         when (DroidspacesEngine.containerRunning(name)) {
-            true -> {}
             false, null -> {
-                log("[dsh-app] lxc container: not running; open it in the Droidspaces app", "system")
-                publishStartupFailure("container '$name' is not running; start it in the Droidspaces app", ownerReleased = true)
-                runCatching {
-                    app.startActivity(app.packageManager.getLaunchIntentForPackage(DroidspacesEngine.PACKAGE)
-                        ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                log("[dsh-app] lxc container: starting it officially (droidspaces start)", "system")
+                val result = DroidspacesEngine.startContainer(name)
+                log("[dsh-app] lxc container: start result: $result", "system")
+                if (result!!.contains("rootfs") || result.contains("non-zero") || result.contains("failed")) {
+                    publishStartupFailure("container start failed: $result", ownerReleased = true)
+                    return
                 }
-                return
+                val deadline = System.currentTimeMillis() + 10_000
+                while (DroidspacesEngine.containerRunning(name) != true &&
+                    System.currentTimeMillis() < deadline
+                ) Thread.sleep(500)
             }
+            true -> {}
         }
         // The container's /opt/dsh carries its own dsh-web.patch.yml for phone control
         // when provisioned in Droidspaces; the app's PRoot rootfs overlays are not shared with it.

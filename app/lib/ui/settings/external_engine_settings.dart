@@ -33,6 +33,7 @@ class ExternalEngineSettings extends ConsumerStatefulWidget {
 class _ExternalEngineSettingsState extends ConsumerState<ExternalEngineSettings> {
   bool _saving = false;
   bool _busy = false;
+  List<String> _containers = const [];
 
   @override
   Widget build(BuildContext context) {
@@ -64,6 +65,14 @@ class _ExternalEngineSettingsState extends ConsumerState<ExternalEngineSettings>
         ? l10n.phoneLxcRunning
         : l10n.phoneLxcHint;
     final logHeight = (MediaQuery.sizeOf(context).height * 0.42).clamp(260.0, 520.0);
+    // Available containers for the name tile's hint; one bounded query, no tap waits on it.
+    if (_containers.isEmpty) {
+      unawaited(
+        ref.read(runtimeBridgeProvider).listLxcContainers().then((c) {
+          if (mounted) setState(() => _containers = c);
+        }),
+      );
+    }
 
     return AppPage(
       title: l10n.phoneExternalEngineTitle,
@@ -109,7 +118,8 @@ class _ExternalEngineSettingsState extends ConsumerState<ExternalEngineSettings>
                 SettingsTile(
                   title: l10n.phoneLxcContainerTitle,
                   subtitle: status.lxcContainerName?.isNotEmpty == true
-                    ? status.lxcContainerName
+                    ? (status.lxcContainerName ?? '') +
+                        (_containers.isEmpty ? '' : ' · ${_containers.join(", ")}')
                     : l10n.phoneLxcContainerHint,
                   trailing: const Icon(AppIcons.edit, size: 18),
                   onTap: _renameLxcContainer,
@@ -190,8 +200,14 @@ class _ExternalEngineSettingsState extends ConsumerState<ExternalEngineSettings>
     setState(() => _busy = true);
     try {
       await ref.read(runtimeBridgeProvider).start();
-    } catch (_) {
-      if (mounted) showBriefNotice(context, context.l10n.phoneDirectChangeFailed);
+    } catch (e) {
+      // A refused rename (engine running, or the name invalid) must say why.
+      if (mounted) {
+        showBriefNotice(
+          context,
+          e.toString().replaceFirst(RegExp(r'^Exception: '), ''),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -261,7 +277,7 @@ class _ExternalEngineSettingsState extends ConsumerState<ExternalEngineSettings>
       hint: 'dsh',
       validate: (name) {
         if (name.isEmpty) return context.l10n.phoneLxcContainerNameRequired;
-        if (!RegExp(r'^[A-Za-z0-9._\\- ]+$').hasMatch(name)) {
+        if (!RegExp(r'^[-A-Za-z0-9._ ]+$').hasMatch(name)) {
           return context.l10n.phoneLxcContainerNameInvalid;
         }
         return null;
