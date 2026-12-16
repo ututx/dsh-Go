@@ -22,13 +22,6 @@ class DroidspacesEngineTest {
         )
     }
 
-    @Test fun startCallsTheCliWithoutPortPublish() {
-        assertEquals(
-            listOf(DroidspacesEngine.CLI, "-n", "dsh", "start"),
-            DroidspacesEngine.startArgs("dsh"),
-        )
-    }
-
     @Test fun suCommandJoinsQuotedWordsUnderSu() {
         assertEquals(
             "su -c '${DroidspacesEngine.CLI}' '-n' 'dsh' 'run' '--' 'dsh' 'web'",

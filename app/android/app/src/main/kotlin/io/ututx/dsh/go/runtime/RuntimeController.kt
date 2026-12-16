@@ -7,6 +7,7 @@ import io.ututx.dsh.go.files.saf.RootMaintenanceActiveException
 import io.ututx.dsh.go.files.saf.SafSharePrefs
 import io.ututx.dsh.go.performance.PerformancePolicy
 import android.content.Intent
+import android.net.Uri
 import android.net.LinkProperties
 import android.os.Build
 import android.os.Handler
@@ -1058,21 +1059,19 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         // port and token the app never saw: restart it so this run owns the engine
         // the UI will talk to. A stopped container must be booted first, because
         // `droidspaces run` refuses to start one ("not running or invalid").
-        // A stopped container refuses `run` ("not running or invalid"), so boot
-        // it; the state query can read an error as "stopped", so also run when
-        // it claims running or unknown — with --port 0 a stale engine in the
-        // container cannot take our port, it just keeps its own.
+        // The CLI cannot start a container from here (no rootfs target) and
+        // `run` refuses one that is down, so a stopped container fails with a
+        // pointer to the Droidspaces app instead of a wedged start.
         when (DroidspacesEngine.containerRunning(name)) {
-            true, null -> log("[dsh-app] lxc container: running or unknown; running the engine in it", "system")
-            false -> {
-                log("[dsh-app] lxc container: starting it for this session", "system")
-                log("[dsh-app] lxc container: boot result: ${DroidspacesEngine.startContainer(name)}", "system")
-                var up = false
-                repeat(6) {
-                    if (DroidspacesEngine.containerRunning(name) == true) up = true
-                    else Thread.sleep(500)
+            true -> {}
+            false, null -> {
+                log("[dsh-app] lxc container: not running; open it in the Droidspaces app", "system")
+                publishStartupFailure("container '$name' is not running; start it in the Droidspaces app", ownerReleased = true)
+                runCatching {
+                    app.startActivity(app.packageManager.getLaunchIntentForPackage(DroidspacesEngine.PACKAGE)
+                        ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
-                if (!up) log("[dsh-app] lxc container: still not up after 3s; running anyway", "system")
+                return
             }
         }
         // The container's /opt/dsh carries its own dsh-web.patch.yml for phone control

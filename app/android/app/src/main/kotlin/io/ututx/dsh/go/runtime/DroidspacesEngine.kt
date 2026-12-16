@@ -39,20 +39,22 @@ object DroidspacesEngine {
 
     /** Names of the containers already set up in the workspace. The app's own
      * file read cannot see the root-only workspace, so the root shell lists it. */
-    fun listContainers(workspace: String = WORKSPACE): List<String> = runCatching {
-        val path = quote(File(workspace, "Containers").absolutePath)
-        val p = ProcessBuilder("su", "-c", "ls $path").redirectErrorStream(true).start()
-        val text = p.inputStream.bufferedReader().readText()
-        p.waitFor()
-        text.lineSequence().filter { it.isNotBlank() }.toList()
+    /** Names of the running containers: the CLI enumerates them (the app's own
+     *  file read cannot see the root-only workspace). */
+    fun listContainers(): List<String> = runCatching {
+        val text = suWithDeadline("${CLI} show --json", SU_DEADLINE_MS) ?: return emptyList()
+        if (text.trim().startsWith("{")) {
+            val names = mutableListOf<String>()
+            text.lineSequence().forEach { line ->
+                Regex("""\"name\"\s*:\s*\"([^\"]+)\"""").find(line)?.let { names += it.groupValues[1] }
+            }
+            names
+        } else text.lineSequence().filter { it.isNotBlank() }.toList()
     }.getOrDefault(emptyList())
 
     /** One root shell command: `su -c '<quoted args joined by spaces>'`. */
     fun suCommand(args: List<String>): String =
         "su -c " + args.joinToString(" ", transform = ::quote)
-
-    /** Boots a stopped container. No `--port` publish: the container shares the host network. */
-    fun startArgs(name: String): List<String> = listOf(CLI, "-n", name, "start")
 
     /** [argv] is the command run inside the container; quote nothing here, the caller passed argv. */
     fun runArgs(name: String, argv: List<String>): List<String> =
@@ -66,9 +68,6 @@ object DroidspacesEngine {
     fun parseRunning(json: String): Boolean =
         Regex(""""running"\s*:\s*true""").containsMatchIn(json)
 
-    /** The container's own running flag; null when the root shell could not answer, so a denied
-     *  query never reads as "stopped". A stopped container answers with a "not running" error
-     *  instead of JSON, and that message is a definite false. */
     /** [command] runs under `su` with a hard deadline, so a wedged root shell
      *  never blocks the caller's thread; null means the query could not answer. */
     private fun suWithDeadline(command: String, timeoutMs: Long): String? = runCatching {
@@ -79,22 +78,18 @@ object DroidspacesEngine {
         if (!done) "" else p.inputStream.bufferedReader().readText()
     }.getOrNull()
 
+    /** The container's own running flag; null when the root shell could not answer,
+     *  so a denied or wedged query never reads as "stopped" — an error message is
+     *  not proof of a stopped container either. */
     fun containerRunning(name: String): Boolean? = runCatching {
         val text = suWithDeadline(infoArgs(name).joinToString(" ", transform = ::quote), SU_DEADLINE_MS)
             ?: return null
         when {
             text.contains("\"running\"") -> parseRunning(text)
             text.contains("not running") -> false
-            else -> null  // error text is not proof of a stopped container
+            else -> null
         }
     }.getOrNull()
-
-    /** Boots a stopped container; false when the workspace refuses it (missing or invalid). */
-    fun startContainer(name: String): String? = runCatching {
-        val text = suWithDeadline(startArgs(name).joinToString(" ", transform = ::quote), SU_DEADLINE_MS)
-            ?: return "droidspaces start failed: no answer within ${SU_DEADLINE_MS / 1000}s"
-        text.ifEmpty { "droidspaces start exited non-zero" }
-    }.getOrElse { "droidspaces start failed: ${it.message}" }
 
     /** `droidspaces -n <name> stop` for a container this app session did not start. */
     fun stopContainer(name: String): Boolean = runCatching {
