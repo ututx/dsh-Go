@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.Looper
 import io.ututx.dsh.go.phone.DiagnosticsTool
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import android.provider.Settings
@@ -301,7 +302,11 @@ class RuntimePlugin :
                     result.error("container_name_invalid", error.message, null)
                 }
             }
-            "listLxcContainers" -> result.success(ensureController().lxcContainers())
+            // The CLI query runs a root shell; off the platform thread so the
+            // Flutter UI keeps animating while a wedged shell waits out its deadline.
+            "listLxcContainers" -> listExecutor.execute {
+                result.success(ensureController().lxcContainers())
+            }
             "setLxcLaunchCmd" -> {
                 try {
                     ensureController().setLxcLaunchCmd(call.argument<String>("cmd") ?: "")
@@ -531,6 +536,11 @@ class RuntimePlugin :
     }
 
     companion object {
+    /** One thread for container queries; daemon so it never holds the app up. */
+    private val listExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "dsh-lxc-list").apply { isDaemon = true }
+    }
+
         private const val STORAGE_REQUEST = 0x5d5
         private const val LOCATION_REQUEST = 0x5d9
     }
