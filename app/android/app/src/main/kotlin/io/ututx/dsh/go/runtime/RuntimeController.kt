@@ -1035,22 +1035,16 @@ class RuntimeController private constructor(private val app: Context) : DshProce
             it.replace("{ROOTFS}", "/").replace("{TMP}", "/tmp").replace("{PORT}", port.toString())
         }
         check(argv.isNotEmpty()) { "runtime manifest has no launch.argv" }
-        // The container lacks the host's phone-control overlay file, so the
-        // patch flag would kill dsh at boot; drop it for the container engine.
-        // A custom launch command may still pin a port; the container shares the
-        // phone's loopback with the internal engine, so 0 lets dsh pick one.
-        val out = ArrayList<String>()
-        var skipPatch = false
+        // The host engine's phone-control overlay is copied into the container
+        // before the run (see LxcEngineProcess), so --patch stays.
+        // A custom launch command may still pin a port; 0 lets dsh pick one.
+        val out = ArrayList<String>(argv.size)
         var portValue = false
         for (arg in argv) {
-            when {
-                skipPatch -> { skipPatch = false }
-                arg == "--patch" -> { skipPatch = true }
-                portValue && arg.isNotEmpty() && arg.all { it.isDigit() } -> out.add("0")
-                else -> {
-                    portValue = arg == "--port"
-                    out.add(arg)
-                }
+            if (portValue && arg.isNotEmpty() && arg.all { it.isDigit() }) out.add("0")
+            else {
+                portValue = arg == "--port"
+                out.add(arg)
             }
         }
         return out
@@ -1102,6 +1096,9 @@ class RuntimeController private constructor(private val app: Context) : DshProce
                 // The container's dsh has its own credential store; seed it with the
                 // host engine's account grant before the run (see LxcEngineProcess).
                 credentialsSource = File(installer.rootfs, "root/.dsh/.credentials.yaml").absolutePath,
+                // The phone-control overlay and the container dir (for writing it into).
+                overlaySource = File(installer.rootfs, "etc/dsh-app/dsh-web.patch.yml").absolutePath,
+                containerDir = "${DroidspacesEngine.WORKSPACE}/Containers/$name",
             )
             // ProcessBuilder.start() throws when the root shell cannot spawn;
             // inside the try so a denied su fails the start, not the app.

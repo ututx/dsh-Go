@@ -23,6 +23,8 @@ class LxcEngineProcess(
     private val port: Int,
     private val runCommand: List<String>,
     private val credentialsSource: String? = null,
+    private val overlaySource: String? = null,
+    private val containerDir: String? = null,
 ) {
     private val redactor = LogRedactor()
     @Volatile private var process: Process? = null
@@ -40,13 +42,32 @@ class LxcEngineProcess(
         // the su call only needs to point `sh` at. Quoting is safe here:
         // /system/bin/sh parses the quoted words itself.
         val script = File(context.cacheDir, "lxc-run.sh")
+        // Shell variables the script reads (nulls become empty, the script checks).
+        val overlaySrcLine = overlaySource?.let { "overlay_src=" + DroidspacesEngine.quote(it) + "\n" } ?: ""
+        val containerDirLine = containerDir?.let { "container_dir=" + DroidspacesEngine.quote(it) + "\n" } ?: ""
         script.writeText(
-            "#!/system/bin/sh\n" +
+            "#!/system/bin/sh\n" + overlaySrcLine + containerDirLine +
                 // A container outlives failed runs: their dsh can still hold the
-                // port (dsh reads --port 0 as its default), so clear them before
-                // this run — pkill inside is a plain process command, not the
-                // container's stop/start the workspace refuses.
+                // port, so clear them before this run. Pkill inside is a plain
+                // process command, not the container stop/start.
                 "pkill -f 'dsh web' 2>/dev/null; pkill -f '/usr/local/bin/dsh' 2>/dev/null\n" +
+                // Phone control must live inside the container: the host engine's
+                // overlay file is copied into the container's .dsh, so dsh's
+                // --patch flag finds it there instead of dying at boot.
+                "if [ -n \"\$overlay_src\" ] && [ -s \"\$overlay_src\" ]; then\n" +
+                "  c_dir=\"\$container_dir\"\n" +
+                "  c_r=\$(find \"\$c_dir\" -maxdepth 8 -name .dsh -type d 2>/dev/null | head -n 1)\n" +
+                "  if [ -z \"\$c_r\" ]; then\n" +
+                "    echo \"[dsh-app] lxc overlay: container .dsh not found, skipped\"\n" +
+                "  else\n" +
+                "    mkdir -p \"\$c_r/etc/dsh-app\" 2>/dev/null\n" +
+                "    if cp \"\$overlay_src\" \"\$c_r/etc/dsh-app/dsh-web.patch.yml\" 2>/dev/null; then\n" +
+                "      echo \"[dsh-app] lxc overlay: copied into the container\"\n" +
+                "    else\n" +
+                "      echo \"[dsh-app] lxc overlay: copy failed\"\n" +
+                "    fi\n" +
+                "  fi\n" +
+                "fi\n" +
                 credentialsSync() + "exec " +
                 DroidspacesEngine.runArgs(container, runCommand).joinToString(" ", transform = DroidspacesEngine::quote),
         )
