@@ -1035,16 +1035,22 @@ class RuntimeController private constructor(private val app: Context) : DshProce
             it.replace("{ROOTFS}", "/").replace("{TMP}", "/tmp").replace("{PORT}", port.toString())
         }
         check(argv.isNotEmpty()) { "runtime manifest has no launch.argv" }
+        // The container lacks the host's phone-control overlay file, so the
+        // patch flag would kill dsh at boot; drop it for the container engine.
         // A custom launch command may still pin a port; the container shares the
-        // phone's loopback with the internal engine, so 0 lets dsh pick one and
-        // this app reads the real port from its URL.
-        val out = ArrayList<String>(argv.size)
+        // phone's loopback with the internal engine, so 0 lets dsh pick one.
+        val out = ArrayList<String>()
+        var skipPatch = false
         var portValue = false
         for (arg in argv) {
-            if (portValue && arg.isNotEmpty() && arg.all { it.isDigit() }) out.add("0")
-            else {
-                portValue = arg == "--port"
-                out.add(arg)
+            when {
+                skipPatch -> { skipPatch = false }
+                arg == "--patch" -> { skipPatch = true }
+                portValue && arg.isNotEmpty() && arg.all { it.isDigit() } -> out.add("0")
+                else -> {
+                    portValue = arg == "--port"
+                    out.add(arg)
+                }
             }
         }
         return out
@@ -1056,22 +1062,22 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         // The official container start: boot the container itself with its
         // official command, then run the engine in it. A stopped container
         // refuses `run`, so start first.
-        when (DroidspacesEngine.containerRunning(name)) {
-            false, null -> {
-                log("[dsh-app] lxc container: starting it officially (droidspaces start)", "system")
-                val result = DroidspacesEngine.startContainer(name)
-                log("[dsh-app] lxc container: start result: $result", "system")
-                if (result!!.contains("rootfs") || result.contains("non-zero") || result.contains("failed")) {
-                    publishStartupFailure("container start failed: $result", ownerReleased = true)
-                    return
-                }
-                val deadline = System.currentTimeMillis() + 10_000
-                while (DroidspacesEngine.containerRunning(name) != true &&
-                    System.currentTimeMillis() < deadline
-                ) Thread.sleep(500)
-            }
-            true -> {}
+        // Every launch takes a fresh container: stop whatever a previous run left
+        // behind (its stale engine would keep holding the port), then boot with
+        // the official start command.
+        log("[dsh-app] lxc container: stopping the previous run", "system")
+        DroidspacesEngine.stopContainer(name)
+        log("[dsh-app] lxc container: starting it officially (droidspaces start)", "system")
+        val result = DroidspacesEngine.startContainer(name)
+        log("[dsh-app] lxc container: start result: $result", "system")
+        if (result!!.contains("rootfs") || result.contains("non-zero") || result.contains("failed")) {
+            publishStartupFailure("container start failed: $result", ownerReleased = true)
+            return
         }
+        val deadline = System.currentTimeMillis() + 15_000
+        while (DroidspacesEngine.containerRunning(name) != true &&
+            System.currentTimeMillis() < deadline
+        ) Thread.sleep(500)
         // The container's /opt/dsh carries its own dsh-web.patch.yml for phone control
         // when provisioned in Droidspaces; the app's PRoot rootfs overlays are not shared with it.
         baseUrl = null
