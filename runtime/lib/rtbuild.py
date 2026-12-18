@@ -1813,8 +1813,20 @@ def launch_template():
         "PROOT_L2S_DIR": "{ROOTFS}/root/.l2s",
         "LD_LIBRARY_PATH": "{NATIVE_LIB_DIR}",
     }
+    # The same guest command without the PRoot prefix: lxcmini gives it real kernel
+    # namespaces + chroot (host network kept, so 127.0.0.1 still reaches it) and
+    # binds the Android bits the guest needs for fonts and TLS.
+    guest_start = argv.index("/usr/bin/env")
+    lxc_argv = [
+        "{NATIVE_LIB_DIR}/liblxcmini.so",
+        "{ROOTFS}",
+        "-b", "/system",
+        "-b", "/apex",
+        "--",
+    ] + argv[guest_start:]
     return {
         "argv": argv,
+        "lxcArgv": lxc_argv,
         "env": env,
         "placeholders": {
             "{NATIVE_LIB_DIR}": "applicationInfo.nativeLibraryDir (libs must be extracted: useLegacyPackaging=true)",

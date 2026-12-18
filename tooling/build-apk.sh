@@ -215,10 +215,10 @@ if ((beta)); then
     "$beta_file" >"$beta_json")
 fi
 
-# libtawcroot.so for the tawcroot launch method (the default where available), from the pinned tawc commit.
-# Release builds must carry it; other builds go on without it (the option shows unavailable).
+# libtawcroot.so for the tawcroot launch method, from the pinned tawc commit.
+# Optional: the engine runs in an lxcmini container now, and the tawcroot build
+# only works on an x64 host (it is unsupported on this arm64 build machine).
 if ! python3 -I "$ROOT/runtime/tawcroot/build.py"; then
-  [[ $mode == release ]] && die "tawcroot: libtawcroot.so did not build"
   rm -rf "$ROOT/runtime/out-tawcroot" # never package an older build's library
   echo "build-apk: building without libtawcroot.so; the tawcroot launch option will be unavailable" >&2
 fi

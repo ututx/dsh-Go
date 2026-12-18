@@ -74,6 +74,10 @@ class DshProcess(
     var tawc: Boolean = false
         private set
 
+    /** This process runs in an lxcmini container instead of PRoot; fixed before spawn. */
+    var container: Boolean = false
+        private set
+
     /** True only once tawcroot-specific launch setup (dev-view or process spawn) begins. */
     @Volatile var tawcLaunchAttempted: Boolean = false
         private set
@@ -88,8 +92,17 @@ class DshProcess(
      * [binds] are extra proot `-b host:guest` mounts, inserted before the guest command.
      * [safe] boots the rescue profile instead of `web` (see [SafeMode.profileArg]).
      */
-    fun start(guestEnv: Map<String, String>, binds: List<String> = emptyList(), safe: Boolean = false, phone: Boolean = false, directEngine: Boolean = false, directFailed: Boolean = false, searchOverlay: Boolean = false, authOverlay: Boolean = false, speechOverlay: Boolean = false, tawcEngine: Boolean = false, tawcFailed: Boolean = false, onLaunchMethod: ((Boolean) -> Unit)? = null) {
+    fun start(guestEnv: Map<String, String>, binds: List<String> = emptyList(), safe: Boolean = false, phone: Boolean = false, directEngine: Boolean = false, directFailed: Boolean = false, searchOverlay: Boolean = false, authOverlay: Boolean = false, speechOverlay: Boolean = false, tawcEngine: Boolean = false, tawcFailed: Boolean = false, container: Boolean = false, onLaunchMethod: ((Boolean) -> Unit)? = null) {
         check(process == null) { "already started" }
+        this.container = container
+        val cleanup = reapStrays(allowObservationGap = true)
+        if (container) {
+            // lxcmini provides real kernel isolation; PRoot/Direct/tawcroot do not apply.
+            tawc = false
+            direct = false
+            directFallbackReason = null
+            launchDiagnostics.selected("container", null)
+        } else {
         // tawcroot wins over Direct when both are on; like Direct it needs PRoot's fake hard links gone.
         val tawcWanted = tawcEngine && !safe
         val tawcMissing = if (tawcWanted) TawcrootLaunch.unavailable(context.applicationInfo.nativeLibraryDir, android.os.Build.VERSION.SDK_INT) else null
@@ -98,7 +111,6 @@ class DshProcess(
             else DirectLaunch.select(rootfs, directEngine, safe, directFailed)
         // Only PRoot's fake hard links stand in the way: tidy them once no runtime process is left.
         val tidy = selection.fallbackReason == DirectLaunch.INCOMPATIBLE
-        val cleanup = reapStrays(allowObservationGap = true)
         if (tidy && cleanup.complete) selection = tidyLinks(binds)
         tawc = tawcReady && selection.direct
         direct = selection.direct && !tawcReady
@@ -109,6 +121,7 @@ class DshProcess(
             else -> null
         }
         launchDiagnostics.selected(if (tawc) "tawcroot" else if (direct) "direct" else "proot", directFallbackReason)
+        }
         check(!cleanup.ownedRemaining) { "runtime cleanup incomplete; stop the engine and retry" }
         if (!cleanup.complete) listener.onLog("[dsh-app] starting with incomplete process observation; no captured runtime identities remain", "system")
         val pidFile = File(rootfs, "tmp/dsh-web.pid")
@@ -131,13 +144,15 @@ class DshProcess(
 
         val argv = ArrayList<String>()
         val sameBind = DirectLaunch.samePathBind(rootfs)
-        val launchArgv = DirectLaunch.prootArguments(rootfs, manifest.launchArgv, direct)
+        // Container launches use the lxcmini template as-is (no PRoot argument transform).
+        val baseArgv = if (container) manifest.launchLxcArgv else manifest.launchArgv
+        check(baseArgv.isNotEmpty()) { "runtime manifest has no launch.argv" }
+        val launchArgv = if (container) baseArgv else DirectLaunch.prootArguments(rootfs, baseArgv, direct)
         val allBinds = binds.filterNot { expand(it) == sameBind }.distinct()
         // PRoot's Node resolves through glibc, which fails A with a refused AAAA (#152): add Direct's resolver.
         val effectiveGuestEnv = guestEnv + ("DSH_GO_RUNTIME_ROOT" to rootfs.canonicalPath) +
             listOfNotNull(if (direct) null else "NODE_OPTIONS" to DirectLaunch.prootNodeOptions(guestEnv["NODE_OPTIONS"]))
         var guestEnvPlaced = false
-        check(manifest.launchArgv.isNotEmpty()) { "runtime manifest has no launch.argv" }
         var bindsPlaced = false
         var profileSelected = false
         // Only overlays successfully prepared for this launch; cleanup may leave an old file behind.
@@ -147,8 +162,11 @@ class DshProcess(
         var authPending = !safe && authOverlay && AppAuthGuest.file(rootfs).isFile
         // On-device voice input: the recognizer's phone settings, same rule.
         var speechPending = !safe && speechOverlay && SpeechGuest.file(rootfs).isFile
+        // proot takes its binds before the guest command; lxcmini takes them
+        // before its "--" separator (its own -b flags already precede it).
+        val bindTrigger = if (container) "--" else "/usr/bin/env"
         for (arg in launchArgv) {
-            if (!bindsPlaced && arg == "/usr/bin/env") {
+            if (!bindsPlaced && arg == bindTrigger) {
                 allBinds.forEach { argv += "-b"; argv += it }
                 bindsPlaced = true
             }
@@ -172,17 +190,26 @@ class DshProcess(
         }
         check(!safe || profileSelected) { "safe mode: this runtime's launch command has no `dsh web` to replace" }
 
-        val builder = ProcessBuilder(argv).directory(context.filesDir)
+        // lxcmini needs root (namespaces + chroot), so the whole command runs
+        // through a script `su` executes. The guest env rides in the argv (env -i).
+        val builder = if (container) {
+            val script = File(context.cacheDir, "lxc-run.sh")
+            script.writeText("#!/system/bin/sh\nexec " + argv.joinToString(" ") { shQuote(it) } + "\n")
+            script.setExecutable(true)
+            ProcessBuilder("su", "-c", "/system/bin/sh ${script.absolutePath}").directory(context.filesDir)
+        } else ProcessBuilder(argv).directory(context.filesDir)
         val env = builder.environment()
         env.clear()
-        env["PATH"] = "/system/bin:/system/xbin"
-        env["HOME"] = context.filesDir.absolutePath
-        env["TMPDIR"] = tmp.absolutePath
-        env["ANDROID_ROOT"] = System.getenv("ANDROID_ROOT") ?: "/system"
-        env["ANDROID_DATA"] = System.getenv("ANDROID_DATA") ?: "/data"
-        env["PROOT_TMP_DIR"] = tmp.absolutePath
-        manifest.launchEnv.forEach { (k, v) -> env[k] = expand(v) }
-        if (!guestEnvPlaced) env.putAll(effectiveGuestEnv)
+        env["PATH"] = "/system/bin:/system/xbin:/sbin"
+        if (!container) {
+            env["HOME"] = context.filesDir.absolutePath
+            env["TMPDIR"] = tmp.absolutePath
+            env["ANDROID_ROOT"] = System.getenv("ANDROID_ROOT") ?: "/system"
+            env["ANDROID_DATA"] = System.getenv("ANDROID_DATA") ?: "/data"
+            env["PROOT_TMP_DIR"] = tmp.absolutePath
+            manifest.launchEnv.forEach { (k, v) -> env[k] = expand(v) }
+            if (!guestEnvPlaced) env.putAll(effectiveGuestEnv)
+        }
         val tawcPlan = if (!tawc) null else try {
             TawcrootLaunch.prepare(rootfs.canonicalPath, context.applicationInfo.nativeLibraryDir, argv, env.toMap())
         } catch (e: TawcrootLaunch.Unsupported) {
@@ -216,7 +243,7 @@ class DshProcess(
         if (directFallbackReason == DirectLaunch.INCOMPATIBLE) listener.onLog("[dsh-app] direct fallback: proot hard-link backing files need compatible launch; user preference and data retained", "system")
         if (directFallbackReason == DirectLaunch.FAILED) listener.onLog("[dsh-app] direct fallback: direct launch failed before with this runtime; turn Direct on again to retry", "system")
         if (directFallbackReason == TawcrootLaunch.FAILED) listener.onLog("[dsh-app] tawcroot fallback: tawcroot failed to start before with this runtime; turn tawcroot on again to retry", "system")
-        listener.onLog("[dsh-app] launch method: ${if (tawc) "tawcroot" else if (direct) "direct-glibc" else "proot"}${if ((directEngine || tawcEngine) && safe) " (safe recovery)" else ""}", "system")
+        listener.onLog("[dsh-app] launch method: ${if (container) "container (lxcmini)" else if (tawc) "tawcroot" else if (direct) "direct-glibc" else "proot"}${if ((directEngine || tawcEngine) && safe) " (safe recovery)" else ""}", "system")
         listener.onLog("[dsh-app] launching ${builder.command().joinToString(" ") { redact(it) }}", "system")
         // stop() came in while this was being prepared: don't launch at all.
         if (stopping) {
@@ -354,6 +381,12 @@ class DshProcess(
         val p = process ?: return
         stopper = thread(name = "dsh-stop", isDaemon = true) {
             try {
+                if (container) {
+                    // Killing su makes lxcmini (its child) get PDEATHSIG and stop
+                    // the container's PID 1; the pid-file guest is namespace-local
+                    // and must never be signalled from the host.
+                    if (p.isAlive) p.destroy()
+                } else {
                 val node = if (p.isAlive) guestRecord() else null
                 val proot = if (direct || tawc) null else node?.let { child -> processSnapshot().records.firstOrNull { it.pid == child.parent && it.proot } }
                 if (node != null) signalOwned(node, OsConstants.SIGTERM)
@@ -361,6 +394,7 @@ class DshProcess(
                 if (!waitExit(p, 5000) && proot != null) signalOwned(proot, OsConstants.SIGQUIT)
                 // Tawcroot needs no extra QUIT grace; retain PRoot and Direct's existing wait.
                 if (!tawc) waitExit(p, 2000)
+                }
             } finally {
                 try {
                     if (p.isAlive) p.destroyForcibly()
@@ -373,6 +407,9 @@ class DshProcess(
             }
         }
     }
+
+    /** Single-quote for the launch script's shell; safe for paths with spaces. */
+    private fun shQuote(v: String): String = "'" + v.replace("'", "'\\''") + "'"
 
     private fun waitExit(p: Process, millis: Long): Boolean {
         val deadline = System.nanoTime() + millis * 1_000_000L

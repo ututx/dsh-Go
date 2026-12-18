@@ -23,6 +23,8 @@ data class RuntimeManifest(
     val nodeVersion: String,
     /** proot argv template; placeholders are expanded by [LaunchSpec]. */
     val launchArgv: List<String>,
+    /** Container argv template (lxcmini + the same guest command); empty when absent. */
+    val launchLxcArgv: List<String>,
     val launchEnv: Map<String, String>,
     val raw: JSONObject,
 ) {
@@ -69,6 +71,8 @@ data class RuntimeManifest(
             val launch = json.optJSONObject("launch") ?: JSONObject()
             val argvJson = launch.optJSONArray("argv")
             val argv = if (argvJson != null) List(argvJson.length()) { argvJson.getString(it) } else emptyList()
+            val lxcJson = launch.optJSONArray("lxcArgv")
+            val lxcArgv = if (lxcJson != null) List(lxcJson.length()) { lxcJson.getString(it) } else emptyList()
             val envJson = launch.optJSONObject("env") ?: JSONObject()
             val env = envJson.keys().asSequence().associateWith { envJson.getString(it) }
             return RuntimeManifest(
@@ -78,6 +82,7 @@ data class RuntimeManifest(
                 dshVersion = json.optString("dshVersion"),
                 nodeVersion = json.optString("nodeVersion"),
                 launchArgv = argv,
+                launchLxcArgv = lxcArgv,
                 launchEnv = env,
                 raw = json,
             )

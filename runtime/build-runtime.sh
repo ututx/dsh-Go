@@ -413,6 +413,16 @@ build_abi() {
   cp "$tprefix/libexec/proot/loader"       "$jni/libproot-loader.so"
   cp "$tprefix/lib/libtalloc.so.$TALLOC_VERSION" "$jni/libtalloc.so"
   cp "$tprefix/lib/libandroid-shmem.so"    "$jni/libandroid-shmem.so"
+  # lxcmini: our minimal container launcher (real namespaces + chroot, static, no
+  # runtime deps). APKs only carry lib*.so, so it ships under that name too.
+  local lxc_cc
+  case "$abi" in
+    arm64-v8a) lxc_cc="${CROSS_COMPILE:-aarch64-linux-gnu}-gcc" ;;
+    x86_64)    lxc_cc="${CC:-gcc}" ;;
+  esac
+  command -v "$lxc_cc" >/dev/null 2>&1 ||
+    die "missing compiler '$lxc_cc' for lxcmini (apt-get install gcc-aarch64-linux-gnu)"
+  "$lxc_cc" -static -O2 -s -Wno-unused-result -o "$jni/liblxcmini.so" "$HERE/lxcmini/lxcmini.c"
   local orig_proot orig_talloc
   orig_proot="$(sha256 "$jni/libproot.so")"; orig_talloc="$(sha256 "$jni/libtalloc.so")"
   # APKs can only carry lib*.so, so the DT_NEEDED/SONAME "libtalloc.so.2" becomes "libtalloc.so".
@@ -478,6 +488,7 @@ PYEOF
       echo "$RUNTIME_REVISION $abi $DSH_VERSION $NODE_VERSION $PNPM_VERSION $UBUNTU_VERSION $COMPRESS $XZ_PRESET $XZ_THREADS $PRUNE_DEV_METADATA $SOURCE_DATE_EPOCH $RUNTIME_LAYERS"
       sha256 "$base"; sha256 "$node"; sha256 "$python"; sha256sum "${extra_debs[@]}" | cut -d' ' -f1
       sha256 "$proot_deb"; sha256 "$talloc_deb"; sha256 "$shmem_deb"
+      sha256 "$HERE/lxcmini/lxcmini.c"
       sha256 "$lockfile"; sha256 "$pnpm_lockfile"; sha256 "$HERE/lib/bridge_dependencies.py"
       # Preserve the reviewed pre-OHOS Android identity; changed Android inputs still invalidate it.
       python3 -I "$HERE/lib/android_recipe.py" --dsh-version "$DSH_VERSION"
