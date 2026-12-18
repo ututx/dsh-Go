@@ -52,7 +52,10 @@ jobs:
           restore-keys: container-runtime-
 
       - name: Build the arm64-v8a runtime bundle
-        run: bash runtime/build-runtime.sh arm64-v8a
+        run: |
+          # lxcmini is compiled for the target ABI; the runner is x86_64.
+          sudo apt-get update -qq && sudo apt-get install -y -qq gcc-aarch64-linux-gnu
+          bash runtime/build-runtime.sh arm64-v8a
 
       - name: Build the arm64 APK
         run: |
