@@ -15,6 +15,7 @@
 #include <sys/mount.h>
 #include <sys/prctl.h>
 #include <sys/stat.h>
+#include <sys/sysmacros.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -111,6 +112,30 @@ int main(int argc, char **argv) {
     mnt("proc", "/proc", "proc", MS_NOSUID | MS_NOEXEC | MS_NODEV, NULL);
     mnt("sysfs", "/sys", "sysfs", MS_NOSUID | MS_NOEXEC | MS_NODEV | MS_RDONLY, NULL);
     mnt("devtmpfs", "/dev", "devtmpfs", MS_NOSUID, "mode=755");
+    /* User-mounted devtmpfs instances are an empty tree on this kernel (the
+     * boot instance keeps the kernel's nodes), so create the standard nodes
+     * here. /dev/ptmx (c 5 2) plus the devpts mounted at /dev/pts below is
+     * the layout openpty(3) expects: the kernel resolves the ptmx node to the
+     * devpts instance in the same directory. */
+    static const struct { const char *path; mode_t mode; unsigned maj, min; } nodes[] = {
+        {"/dev/null",    0666, 1, 3},
+        {"/dev/zero",    0666, 1, 5},
+        {"/dev/full",    0666, 1, 7},
+        {"/dev/random",  0666, 1, 8},
+        {"/dev/urandom", 0666, 1, 9},
+        {"/dev/tty",     0666, 5, 0},
+        {"/dev/ptmx",    0666, 5, 2},
+    };
+    for (size_t n = 0; n < sizeof nodes / sizeof nodes[0]; n++) {
+        dev_t dev = makedev(nodes[n].maj, nodes[n].min);
+        struct stat st;
+        /* This devtmpfs tree outlives a run: a redirect into a missing node
+         * leaves a plain file there, so replace anything that is not it. */
+        if (stat(nodes[n].path, &st) == 0 && S_ISCHR(st.st_mode) && st.st_rdev == dev) continue;
+        unlink(nodes[n].path);
+        if (mknod(nodes[n].path, S_IFCHR | nodes[n].mode, dev) != 0)
+            fprintf(stderr, "lxcmini: mknod %s: %s\n", nodes[n].path, strerror(errno));
+    }
     ensure_dir("/dev/pts");
     mnt("devpts", "/dev/pts", "devpts", MS_NOSUID | MS_NOEXEC, "newinstance,ptmxmode=0666,mode=0620");
     ensure_dir("/dev/shm");
