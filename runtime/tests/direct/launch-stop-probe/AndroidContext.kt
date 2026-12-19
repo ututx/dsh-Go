@@ -1,6 +1,6 @@
 package android.content
 
-import io.github.ccch1mneyyy.dsh_app.runtime.RuntimeController
+import io.ututx.dsh.go.runtime.RuntimeController
 
 /** Only the preferences and application-context boundary consumed by LaunchStart. */
 class Context {

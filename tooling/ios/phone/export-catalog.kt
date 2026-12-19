@@ -1,4 +1,4 @@
-package io.github.ccch1mneyyy.dsh_app.phone
+package io.ututx.dsh.go.phone
 
 // Compile-only signatures for DiagnosticsTool. The exporter reads its real catalog constants,
 // without pulling the MCP server and Android driver dependencies into a desktop JVM run.

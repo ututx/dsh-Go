@@ -1,4 +1,4 @@
-package io.github.ccch1mneyyy.dsh_app.runtime
+package io.ututx.dsh.go.runtime
 
 import android.content.Context
 import android.os.MainQueue
