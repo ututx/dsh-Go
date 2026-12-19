@@ -20,9 +20,10 @@ env:
   # Route Gradle through the Aliyun mirrors; Maven Central answers the shared
   # runners with 429 (Too Many Requests) on dependency fetches.
   DSH_MAVEN_MIRRORS: "1"
-  # The committed Ubuntu deb lock is stale against this mirror (a git version
-  # was pruned); re-resolve package versions from the mirror index instead.
-  UPDATE_DEB_LOCK: "1"
+  # Do NOT set UPDATE_DEB_LOCK: re-resolving the Ubuntu debs per build changes
+  # their SHAs, which changes the runtime baseId and blocks every upgrade with
+  # runtime_upgrade_blocked:base. The committed lock is deterministic; a pruned
+  # package falls back to launchpad in build-runtime.sh.
 
 jobs:
   apk:
